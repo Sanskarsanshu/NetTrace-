@@ -11,9 +11,14 @@ import {
   useDemoTap,
   type Vec3,
 } from "react-isokit";
+import {
+  IsoGridBackground,
+  useInteractiveSvgCamera,
+} from "@/lib/use-interactive-svg-camera";
 
 export type PacketCycle = "request" | "processing" | "response";
-export type StoryStage = 0 | 1 | 2 | 3;
+export type StoryStage = 0 | 1 | 2 | 3 | 4;
+export type CidrPrefixBits = 24 | 16 | 8;
 
 export interface DnsTarget {
   domain: string;
@@ -335,7 +340,209 @@ const CARD_HEIGHT = 68;
 const BINARY_CARD_Y = BRACE_MID_Y - CARD_HEIGHT / 2;
 const TOTAL_BITS_CARD_Y = BINARY_CARD_Y + CARD_HEIGHT + 16;
 
-// Exact 2D Screen-Space ViewBoxes for each of the 4 stages:
+/* ============================================================================
+   5. STAGE 4 (STEP 5): CIDR NOTATION — NETWORK PREFIX + HOST IDENTIFIER
+   Placed cleanly to the right of Stage 3 on the continuous isometric grid!
+   ============================================================================ */
+const CIDR_ISO_X0 = 1230;
+const CIDR_ISO_Y0 = -910;
+const CIDR_CUBOID_STEP = 62;
+
+const CIDR_LEFT_CUBOIDS = Array.from({ length: 4 }, (_, idx) => ({
+  idx,
+  x: CIDR_ISO_X0 + idx * CIDR_CUBOID_STEP,
+  y: CIDR_ISO_Y0,
+  z: 0,
+  w: CUBOID_W,
+  d: CUBOID_D,
+  h: CUBOID_H,
+}));
+
+// Screen-space upper-right edges of the 4 Left CIDR Cuboids (for tilted curly braces & arrows)
+const CIDR_LEFT_EDGE_STARTS = CIDR_LEFT_CUBOIDS.map((c) =>
+  project(c.x + 2, c.y, c.z + c.h),
+);
+const CIDR_LEFT_EDGE_ENDS = CIDR_LEFT_CUBOIDS.map((c) =>
+  project(c.x + c.w - 2, c.y, c.z + c.h),
+);
+const CIDR_LEFT_EDGE_MIDS = CIDR_LEFT_CUBOIDS.map((c) =>
+  project(c.x + c.w * 0.54, c.y, c.z + c.h),
+);
+
+const CIDR_IP_PILL_X = 1574;
+const CIDR_IP_PILL_Y = 242;
+const CIDR_IP_PILL_W = 186;
+const CIDR_IP_PILL_H = 28;
+
+const CIDR_MID_PILL_X = 2106;
+const CIDR_MID_PILL_W = 150;
+const CIDR_MID_PILL_H = 34;
+const CIDR_NET_PILL_Y = 98;
+const CIDR_HOST_PILL_Y = 215;
+
+const CIDR_RIGHT_CONST_X0 = 1472;
+const CIDR_RIGHT_CONST_Y0 = -1242;
+const CIDR_RIGHT_VAR_X0 = 1612;
+const CIDR_RIGHT_VAR_Y0 = -1108;
+
+interface CidrProfile {
+  ip: string;
+  octets: readonly [number, number, number, number];
+  suffix: string;
+  suffixShort: string;
+  netSubLabel: string;
+  hostSubLabel: string;
+  changesLabel: string;
+  subnetMask: string;
+  subnetMaskBin: string;
+  binaryRep: string;
+  hostBitsExp: string;
+  totalIps: string;
+  usableFormula: string;
+  rangeText: string;
+  rangeSub: string;
+}
+
+const CIDR_PROFILES: Record<CidrPrefixBits, CidrProfile> = {
+  24: {
+    ip: "192.168.1.0",
+    octets: [192, 168, 1, 0],
+    suffix: "/24",
+    suffixShort: "24",
+    netSubLabel: "24 Bits : (First 3 Octets)",
+    hostSubLabel: "08 Bits : (Last Octet)",
+    changesLabel: "Changes (0 - 255)",
+    subnetMask: "255.255.255.0",
+    subnetMaskBin: "11111111.11111111.11111111.00000000",
+    binaryRep: "11000000.10101000.00000001.00000000",
+    hostBitsExp: "8",
+    totalIps: "256",
+    usableFormula: "256 - 2 = 254",
+    rangeText: "192.168.1.0 – 192.168.1.255",
+    rangeSub: "(254 usable hosts)",
+  },
+  16: {
+    ip: "172.16.0.0",
+    octets: [172, 16, 0, 0],
+    suffix: "/16",
+    suffixShort: "16",
+    netSubLabel: "16 Bits : (First 2 Octets)",
+    hostSubLabel: "16 Bits : (Last 2 Octets)",
+    changesLabel: "Changes (0 - 255)",
+    subnetMask: "255.255.0.0",
+    subnetMaskBin: "11111111.11111111.00000000.00000000",
+    binaryRep: "10101100.00010000.00000000.00000000",
+    hostBitsExp: "16",
+    totalIps: "65,536",
+    usableFormula: "65,536 - 2 = 65,534",
+    rangeText: "172.16.0.0 – 172.16.255.255",
+    rangeSub: "(65,534 usable hosts)",
+  },
+  8: {
+    ip: "10.0.0.0",
+    octets: [10, 0, 0, 0],
+    suffix: "/08",
+    suffixShort: "08",
+    netSubLabel: "08 Bits : (First Octet)",
+    hostSubLabel: "24 Bits : (Last 3 Octets)",
+    changesLabel: "Changes (0 - 255)",
+    subnetMask: "255.0.0.0",
+    subnetMaskBin: "11111111.00000000.00000000.00000000",
+    binaryRep: "00001010.00000000.00000000.00000000",
+    hostBitsExp: "24",
+    totalIps: "16,777,216",
+    usableFormula: "16,777,216 - 2 = 16,777,214",
+    rangeText: "10.0.0.0 – 10.255.255.255",
+    rangeSub: "(16,777,214 usable hosts)",
+  },
+};
+
+function computeRightCidrTargetPos(
+  prefixBits: CidrPrefixBits,
+): [number, number][] {
+  const prefixOctets = prefixBits / 8;
+  return Array.from({ length: 4 }, (_, idx) => {
+    if (idx < prefixOctets) {
+      return [
+        CIDR_RIGHT_CONST_X0 + idx * CIDR_CUBOID_STEP,
+        CIDR_RIGHT_CONST_Y0,
+      ];
+    }
+    const varIdx = idx - prefixOctets;
+    return [
+      CIDR_RIGHT_VAR_X0 + varIdx * CIDR_CUBOID_STEP,
+      CIDR_RIGHT_VAR_Y0,
+    ];
+  });
+}
+
+function buildTiltedCurlyBrace(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  depth = 10.5,
+) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len = Math.hypot(dx, dy) || 1;
+  const tx = dx / len;
+  const ty = dy / len;
+  // Outward normal pointing up-right away from the +30° cuboid edge
+  const nx = ty;
+  const ny = -tx;
+
+  // Slight outward breathing offset from cuboid edge
+  const oax = ax + nx * 4.5;
+  const oay = ay + ny * 4.5;
+  const obx = bx + nx * 4.5;
+  const oby = by + ny * 4.5;
+
+  const mx = (oax + obx) / 2;
+  const my = (oay + oby) / 2;
+  const seg = Math.min(13, len * 0.22);
+
+  const s1x = oax + nx * depth + tx * seg;
+  const s1y = oay + ny * depth + ty * seg;
+  const m1x = mx + nx * depth - tx * seg;
+  const m1y = my + ny * depth - ty * seg;
+
+  const cuspX = mx + nx * (depth * 1.85);
+  const cuspY = my + ny * (depth * 1.85);
+
+  const s2x = obx + nx * depth - tx * seg;
+  const s2y = oby + ny * depth - ty * seg;
+  const m2x = mx + nx * depth + tx * seg;
+  const m2y = my + ny * depth + ty * seg;
+
+  const leftPath = `M ${oax.toFixed(1)} ${oay.toFixed(1)} Q ${(oax + nx * depth).toFixed(1)} ${(oay + ny * depth).toFixed(1)} ${s1x.toFixed(1)} ${s1y.toFixed(1)} L ${m1x.toFixed(1)} ${m1y.toFixed(1)} Q ${(mx + nx * depth).toFixed(1)} ${(my + ny * depth).toFixed(1)} ${cuspX.toFixed(1)} ${cuspY.toFixed(1)}`;
+  const rightPath = `M ${obx.toFixed(1)} ${oby.toFixed(1)} Q ${(obx + nx * depth).toFixed(1)} ${(oby + ny * depth).toFixed(1)} ${s2x.toFixed(1)} ${s2y.toFixed(1)} L ${m2x.toFixed(1)} ${m2y.toFixed(1)} Q ${(mx + nx * depth).toFixed(1)} ${(my + ny * depth).toFixed(1)} ${cuspX.toFixed(1)} ${cuspY.toFixed(1)}`;
+
+  return { leftPath, rightPath, cuspX, cuspY };
+}
+
+function buildVerticalElbowToRight(
+  sx: number,
+  sy: number,
+  ex: number,
+  ey: number,
+): string {
+  const dy = ey - sy;
+  if (Math.abs(dy) < 5) {
+    return `M ${sx.toFixed(1)} ${sy.toFixed(1)} L ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+  }
+  if (dy > 0) {
+    // Target is below origin (e.g., Host identifier in /16 or /08):
+    // exit horizontally right first so the path clears the tilted curly brace completely!
+    const midX = sx + (ex - sx) * 0.54;
+    const r = Math.min(10, dy / 2, (midX - sx) * 0.45, (ex - midX) * 0.45);
+    return `M ${sx.toFixed(1)} ${sy.toFixed(1)} L ${(midX - r).toFixed(1)} ${sy.toFixed(1)} Q ${midX.toFixed(1)} ${sy.toFixed(1)} ${midX.toFixed(1)} ${(sy + r).toFixed(1)} L ${midX.toFixed(1)} ${(ey - r).toFixed(1)} Q ${midX.toFixed(1)} ${ey.toFixed(1)} ${(midX + r).toFixed(1)} ${ey.toFixed(1)} L ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+  }
+  const r = Math.min(12, Math.abs(dy) * 0.72, Math.abs(ex - sx) * 0.35);
+  return `M ${sx.toFixed(1)} ${sy.toFixed(1)} L ${sx.toFixed(1)} ${(ey + r).toFixed(1)} Q ${sx.toFixed(1)} ${ey.toFixed(1)} ${(sx + r).toFixed(1)} ${ey.toFixed(1)} L ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+}
+
+// Exact 2D Screen-Space ViewBoxes for each of the 5 stages:
 const STAGE_VIEWBOXES: Record<StoryStage, string> = {
   // Stage 0: Laptop only (-320 .. -45 in X, 40 .. 285 in Y)
   0: makeScreenViewBox(-330, -35, 35, 290, 2.25, 22),
@@ -351,6 +558,15 @@ const STAGE_VIEWBOXES: Record<StoryStage, string> = {
     330,
     2.25,
     26,
+  ),
+  // Stage 4: Step 5 — CIDR (/24, /16, /08): reserves right side for stacked screen-pinned cards!
+  4: makeScreenViewBox(
+    CIDR_IP_PILL_X - 20,
+    2905,
+    42,
+    385,
+    2.25,
+    18,
   ),
 };
 
@@ -390,12 +606,10 @@ export default function DnsResolverDiagram({
 }: DnsResolverDiagramProps) {
   const target = DNS_TARGETS[targetIndex] ?? DNS_TARGETS[0];
 
-  const [currentViewBox, setCurrentViewBox] = useState<string>(
-    STAGE_VIEWBOXES[stage],
-  );
-  const currentVbRef = useRef<[number, number, number, number]>(
-    parseViewBox(STAGE_VIEWBOXES[stage]),
-  );
+  // Interactive SVG camera: smooth stage transitions + mouse/touch drag-to-pan + wheel/button zoom
+  const camera = useInteractiveSvgCamera(STAGE_VIEWBOXES[stage], {
+    transitionDurationMs: 880,
+  });
 
   const [serverLanded, setServerLanded] = useState(stage >= 1);
   const [connectionActive, setConnectionActive] = useState(stage >= 1);
@@ -405,9 +619,24 @@ export default function DnsResolverDiagram({
   );
   const [bridgeVisible, setBridgeVisible] = useState(stage >= 2);
 
-  const [braceVisible, setBraceVisible] = useState(stage === 3);
-  const [binaryCardVisible, setBinaryCardVisible] = useState(stage === 3);
-  const [totalBitsCardVisible, setTotalBitsCardVisible] = useState(stage === 3);
+  const [braceVisible, setBraceVisible] = useState(stage >= 3);
+  const [binaryCardVisible, setBinaryCardVisible] = useState(stage >= 3);
+  const [totalBitsCardVisible, setTotalBitsCardVisible] = useState(stage >= 3);
+
+  // Stage 4 (Step 5: CIDR) Interactive & Choreography States
+  const [cidrPrefixBits, setCidrPrefixBits] = useState<CidrPrefixBits>(24);
+  const [cidrRightPos, setCidrRightPos] = useState<[number, number][]>(() =>
+    computeRightCidrTargetPos(24),
+  );
+  const cidrRightPosRef = useRef<[number, number][]>(
+    computeRightCidrTargetPos(24),
+  );
+  const [cidrArrowsReady, setCidrArrowsReady] = useState(false);
+  const [cidrRightReady, setCidrRightReady] = useState(false);
+  const [cidrSummaryReady, setCidrSummaryReady] = useState(false);
+  const [cidrHostOverride, setCidrHostOverride] = useState<number | null>(null);
+  const [cidrHostRingKey, setCidrHostRingKey] = useState(0);
+  const [cidrConstLockPulse, setCidrConstLockPulse] = useState(false);
 
   const [dotT, setDotT] = useState(0);
   const [cycle, setCycle] = useState<PacketCycle>("request");
@@ -432,39 +661,62 @@ export default function DnsResolverDiagram({
 
   const clip = useId().replace(/:/g, "");
 
-  // 1. Smooth Camera Panning across Stages 0 -> 1 -> 2 -> 3
+  // Sync default converter IP when the top domain selector changes
   useEffect(() => {
-    const from = [...currentVbRef.current] as [number, number, number, number];
-    const to = parseViewBox(STAGE_VIEWBOXES[stage]);
-    const duration = 880;
+    setConverterInput(target.ip);
+    setConverterOutput(`= ${target.octets.map(to8BitBinary).join(".")}`);
+    setConverterIsInvalid(false);
+  }, [targetIndex, target.ip, target.octets]);
+
+  // Smooth 3D isometric glide when toggling /24, /16, /08 in Stage 4
+  useEffect(() => {
+    const from = cidrRightPosRef.current;
+    const to = computeRightCidrTargetPos(cidrPrefixBits);
+    const maxDelta = Math.max(
+      ...to.map((pt, i) =>
+        Math.hypot(pt[0] - (from[i]?.[0] ?? pt[0]), pt[1] - (from[i]?.[1] ?? pt[1])),
+      ),
+    );
+    if (maxDelta < 0.5) {
+      cidrRightPosRef.current = to;
+      setCidrRightPos(to);
+      return;
+    }
+
+    const dur = 580;
     const t0 = performance.now();
     let raf = 0;
-
     const easeOutCubic = (x: number) => 1 - Math.pow(1 - x, 3);
 
-    const stepFrame = (now: number) => {
-      const p = Math.min(1, (now - t0) / duration);
+    const step = (now: number) => {
+      const p = Math.min(1, (now - t0) / dur);
       const e = easeOutCubic(p);
-      const next: [number, number, number, number] = [
-        from[0] + (to[0] - from[0]) * e,
-        from[1] + (to[1] - from[1]) * e,
-        from[2] + (to[2] - from[2]) * e,
-        from[3] + (to[3] - from[3]) * e,
-      ];
-      currentVbRef.current = next;
-      setCurrentViewBox(next.map((n) => n.toFixed(2)).join(" "));
+      const next: [number, number][] = to.map((pt, i) => {
+        const fx = from[i]?.[0] ?? pt[0];
+        const fy = from[i]?.[1] ?? pt[1];
+        return [fx + (pt[0] - fx) * e, fy + (pt[1] - fy) * e];
+      });
+      cidrRightPosRef.current = next;
+      setCidrRightPos(next);
       if (p < 1) {
-        raf = window.requestAnimationFrame(stepFrame);
+        raf = window.requestAnimationFrame(step);
       }
     };
 
-    raf = window.requestAnimationFrame(stepFrame);
+    raf = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(raf);
-  }, [stage]);
+  }, [cidrPrefixBits]);
 
   // 2. Stage-by-Stage Choreography Timers & Sound Effects
   useEffect(() => {
     const timers: number[] = [];
+
+    if (stage !== 4) {
+      setCidrArrowsReady(false);
+      setCidrRightReady(false);
+      setCidrSummaryReady(false);
+      setCidrHostOverride(null);
+    }
 
     if (stage === 0) {
       setServerLanded(false);
@@ -553,6 +805,54 @@ export default function DnsResolverDiagram({
       }, 1480);
 
       timers.push(tBrace, tBinCard, tTotalCard);
+    } else if (stage === 4) {
+      // Keep earlier left-side stages intact while choreographing the CIDR scene once!
+      setServerLanded(true);
+      setConnectionActive(true);
+      setBridgeVisible(true);
+      setRevealedOctets(4);
+      setBraceVisible(true);
+      setBinaryCardVisible(true);
+      setTotalBitsCardVisible(true);
+      onOctetRevealRef.current?.(4);
+
+      setCidrPrefixBits(24);
+      setCidrArrowsReady(false);
+      setCidrRightReady(false);
+      setCidrSummaryReady(false);
+      setCidrHostOverride(null);
+
+      playSound("whoosh");
+
+      // Phase 1 (760ms): Curly brace + elbow arrows draw into Network prefix & Host identifier
+      const tArrows = window.setTimeout(() => {
+        setCidrArrowsReady(true);
+        playSound("process");
+      }, 760);
+
+      // Phase 2 (1260ms): Right-side Constant / Fix & Changes (0 - 255) cuboids drop in
+      const tRight = window.setTimeout(() => {
+        setCidrRightReady(true);
+        setCidrHostOverride(1);
+        playSound("boot");
+      }, 1260);
+
+      // Brief one-time host ID sample tick (1 -> 42 -> 128 -> 0) showing why it "Changes (0 - 255)"!
+      const tTick1 = window.setTimeout(() => setCidrHostOverride(42), 1560);
+      const tTick2 = window.setTimeout(() => setCidrHostOverride(128), 1720);
+      const tTick3 = window.setTimeout(() => {
+        setCidrHostOverride(null);
+        setCidrHostRingKey((k) => k + 1);
+        playSound("notify");
+      }, 1880);
+
+      // Phase 3 (1550ms): Screen-pinned bottom-right CIDR card slides in
+      const tSummary = window.setTimeout(() => {
+        setCidrSummaryReady(true);
+        playSound("complete");
+      }, 1550);
+
+      timers.push(tArrows, tRight, tTick1, tTick2, tTick3, tSummary);
     }
 
     return () => timers.forEach((id) => window.clearTimeout(id));
@@ -745,22 +1045,140 @@ export default function DnsResolverDiagram({
 
   const fullBinaryDotted = target.octets.map(to8BitBinary).join(".");
 
-  const stageReadout =
-    stage === 0
-      ? `STEP 1 / 4 · Client Laptop ready (https://${target.domain})`
-      : stage === 1
-        ? isRedRequest
-          ? `STEP 2 / 4 · ● RED REQ → where is ${target.domain.toLowerCase()} ?`
-          : `STEP 2 / 4 · ● GREEN RES ← IP = ${target.ip}`
-        : stage === 2
-          ? `STEP 3 / 4 · IP ${target.ip} → ${revealedOctets} of 4 Octets Revealed`
-          : `STEP 4 / 4 · ${fullBinaryDotted} (4 × 8 = 32 Bits = 4 Bytes = IPv4)`;
+  // Stage 4 (Step 5: CIDR) Derived Geometry & Interactive Handlers
+  const cidrProfile = CIDR_PROFILES[cidrPrefixBits];
+  const cidrPrefixOctets = cidrPrefixBits / 8; // 3 for /24, 2 for /16, 1 for /08
+
+  const handleSelectCidrPrefix = (bits: CidrPrefixBits) => {
+    demo.dismiss();
+    if (bits === cidrPrefixBits) return;
+    setCidrPrefixBits(bits);
+    setCidrHostOverride(null);
+    playSound("toggle");
+  };
+
+  const handleRightCidrCuboidClick = (idx: number) => {
+    demo.dismiss();
+    if (idx < cidrPrefixOctets) {
+      setCidrConstLockPulse(true);
+      playSound("press");
+      window.setTimeout(() => setCidrConstLockPulse(false), 450);
+    } else {
+      const baseHost = cidrProfile.octets[3];
+      const samples = [baseHost, 1, 43, 128, 254, 255];
+      const cur = cidrHostOverride ?? baseHost;
+      const nextIdx = (samples.indexOf(cur) + 1) % samples.length;
+      const nextVal = samples[nextIdx] ?? baseHost;
+      setCidrHostOverride(nextVal === baseHost ? null : nextVal);
+      setCidrHostRingKey((k) => k + 1);
+      playSound("notify");
+    }
+  };
+
+  // Compute Network Prefix Brace / Arrow (indices 0 .. cidrPrefixOctets - 1)
+  const netBraceInfo =
+    cidrPrefixOctets >= 2
+      ? buildTiltedCurlyBrace(
+          CIDR_LEFT_EDGE_STARTS[0]![0],
+          CIDR_LEFT_EDGE_STARTS[0]![1],
+          CIDR_LEFT_EDGE_ENDS[cidrPrefixOctets - 1]![0],
+          CIDR_LEFT_EDGE_ENDS[cidrPrefixOctets - 1]![1],
+          10.5,
+        )
+      : null;
+  const netOriginX = netBraceInfo
+    ? netBraceInfo.cuspX
+    : CIDR_LEFT_EDGE_MIDS[0]![0] + 4;
+  const netOriginY = netBraceInfo
+    ? netBraceInfo.cuspY
+    : CIDR_LEFT_EDGE_MIDS[0]![1] - 6.5;
+  const netArrowTargetX = CIDR_MID_PILL_X - 6;
+  const netArrowTargetY = CIDR_NET_PILL_Y + CIDR_MID_PILL_H / 2;
+  const netElbowPath = buildVerticalElbowToRight(
+    netOriginX,
+    netOriginY,
+    netArrowTargetX,
+    netArrowTargetY,
+  );
+
+  // Compute Host Identifier Brace / Arrow (indices cidrPrefixOctets .. 3)
+  const hostOctetCount = 4 - cidrPrefixOctets;
+  const hostBraceInfo =
+    hostOctetCount >= 2
+      ? buildTiltedCurlyBrace(
+          CIDR_LEFT_EDGE_STARTS[cidrPrefixOctets]![0],
+          CIDR_LEFT_EDGE_STARTS[cidrPrefixOctets]![1],
+          CIDR_LEFT_EDGE_ENDS[3]![0],
+          CIDR_LEFT_EDGE_ENDS[3]![1],
+          10.5,
+        )
+      : null;
+  const hostOriginX = hostBraceInfo
+    ? hostBraceInfo.cuspX
+    : CIDR_LEFT_EDGE_MIDS[3]![0] + 4;
+  const hostOriginY = hostBraceInfo
+    ? hostBraceInfo.cuspY
+    : CIDR_LEFT_EDGE_MIDS[3]![1] - 6.5;
+  const hostArrowTargetX = CIDR_MID_PILL_X - 6;
+  const hostArrowTargetY = CIDR_HOST_PILL_Y + CIDR_MID_PILL_H / 2;
+  const hostElbowPath = buildVerticalElbowToRight(
+    hostOriginX,
+    hostOriginY,
+    hostArrowTargetX,
+    hostArrowTargetY,
+  );
+
+  // Compute Tilted +30° Label Anchors along the Right Constant & Variable Cuboid Groups
+  const [constFirstStart] = [
+    project(
+      cidrRightPos[0]![0],
+      cidrRightPos[0]![1],
+      CUBOID_H,
+    ),
+  ];
+  const [constLastEnd] = [
+    project(
+      cidrRightPos[cidrPrefixOctets - 1]![0] + CUBOID_W,
+      cidrRightPos[cidrPrefixOctets - 1]![1],
+      CUBOID_H,
+    ),
+  ];
+  const constLabelX = (constFirstStart[0] + constLastEnd[0]) / 2 + 7.5;
+  const constLabelY = (constFirstStart[1] + constLastEnd[1]) / 2 - 13;
+
+  const [varFirstStart] = [
+    project(
+      cidrRightPos[cidrPrefixOctets]![0],
+      cidrRightPos[cidrPrefixOctets]![1],
+      CUBOID_H,
+    ),
+  ];
+  const [varLastEnd] = [
+    project(
+      cidrRightPos[3]![0] + CUBOID_W,
+      cidrRightPos[3]![1],
+      CUBOID_H,
+    ),
+  ];
+  const varLabelX = (varFirstStart[0] + varLastEnd[0]) / 2 + 8.5;
+  const varLabelY = (varFirstStart[1] + varLastEnd[1]) / 2 - 14;
+  const [lastHostShadowX, lastHostShadowY] = project(
+    cidrRightPos[3]![0] + CUBOID_W / 2,
+    cidrRightPos[3]![1] + CUBOID_D / 2,
+    0,
+  );
 
   return (
-    <div className="relative w-full h-full">
+    <div
+      ref={camera.containerRef}
+      {...camera.handlers}
+      className={`dns-diagram-root relative w-full h-full ${
+        camera.isDragging ? "is-dragging" : ""
+      }`}
+    >
     <Plate
       {...demo.plate}
-      fig={`Step ${stage + 1} of 4`}
+      fig={`Step ${stage + 1} of 5`}
       name={
         stage === 0
           ? "1. Client Laptop Endpoint"
@@ -768,24 +1186,17 @@ export default function DnsResolverDiagram({
             ? "2. DNS Resolver Server & Packet Loop"
             : stage === 2
               ? "3. Four IPv4 Octet Cuboids & Binary"
-              : "4. Complete 32-Bit Binary Representation & Total Bits"
+              : stage === 3
+                ? "4. Complete 32-Bit Binary Representation & Total Bits"
+                : "5. CIDR Notation — Network Prefix + Host Identifier"
       }
-      hint={
-        stage === 0
-          ? "Click Next → to drop the DNS Resolver Server onto the surface"
-          : stage === 1
-            ? "Click Next → to pan the surface and reveal the 4 IPv4 Octet Cuboids"
-            : stage === 2
-              ? "Click Next → to combine all 4 octets into the 32-Bit Binary Representation"
-              : "Click any Octet Cuboid to inspect or ← Back to replay"
-      }
-      readout={stageReadout}
-      viewBox={currentViewBox}
+      viewBox={camera.viewBox}
       className="fig-dns-scene fig-security-key fig-firewall-rack"
       data-unlocked={isGreenResponse}
       data-blocked={isGreenResponse}
-      label={`Step ${stage + 1} of 4: Interactive isometric DNS resolution, IPv4 octet cuboids, and 32-bit binary representation for ${target.domain} (${target.ip}).`}
+      label={`Step ${stage + 1} of 5: Interactive isometric DNS resolution, IPv4 octet cuboids, 32-bit binary representation, and CIDR notation (${stage === 4 ? `${cidrProfile.ip}${cidrProfile.suffix}` : `${target.domain} · ${target.ip}`}).`}
     >
+      <IsoGridBackground viewBox={camera.viewBox} />
       <g ref={demo.ref}>
         {/* =================================================================
             PART 1: DNS RESOLVER SERVER RACK (Appears in Stage 1+)
@@ -1133,7 +1544,7 @@ export default function DnsResolverDiagram({
                   <path
                     d={`M ${startX} ${startY} C ${ctrlX} ${startY}, ${ctrlX} ${endY}, ${endX} ${endY}`}
                     fill="none"
-                    stroke={isLatest ? "#059669" : "#1e1b18"}
+                    stroke={isLatest ? "#059669" : "var(--ink, #1e1b18)"}
                     strokeWidth={isLatest ? 2.6 : 1.8}
                     opacity={isLatest ? 1 : 0.45}
                     strokeLinecap="round"
@@ -1141,7 +1552,7 @@ export default function DnsResolverDiagram({
                   />
                   <path
                     d={`M ${endX + 2} ${endY} L ${endX - 6} ${endY - 4.2} L ${endX - 4.5} ${endY} L ${endX - 6} ${endY + 4.2} Z`}
-                    fill={isLatest ? "#059669" : "#1e1b18"}
+                    fill={isLatest ? "#059669" : "var(--ink, #1e1b18)"}
                     opacity={isLatest ? 1 : 0.55}
                   />
                 </g>
@@ -1176,14 +1587,14 @@ export default function DnsResolverDiagram({
                 <path
                   d={elbowPath}
                   fill="none"
-                  stroke={isHighlighted ? "#059669" : "#1e1b18"}
+                  stroke={isHighlighted ? "#059669" : "var(--ink, #1e1b18)"}
                   strokeWidth={isHighlighted ? 2.5 : 1.9}
                   strokeLinecap="round"
                   className="animate-draw-arrow"
                 />
                 <path
                   d={`M ${labelLeftX - 2} ${rowY} L ${labelLeftX - 9.5} ${rowY - 4.2} L ${labelLeftX - 8} ${rowY} L ${labelLeftX - 9.5} ${rowY + 4.2} Z`}
-                  fill={isHighlighted ? "#059669" : "#1e1b18"}
+                  fill={isHighlighted ? "#059669" : "var(--ink, #1e1b18)"}
                 />
 
                 <line
@@ -1191,14 +1602,14 @@ export default function DnsResolverDiagram({
                   y1={rowY}
                   x2={binaryLeftX - 4}
                   y2={rowY}
-                  stroke={isHighlighted ? "#059669" : "#1e1b18"}
+                  stroke={isHighlighted ? "#059669" : "var(--ink, #1e1b18)"}
                   strokeWidth={isHighlighted ? 2.5 : 1.9}
                   strokeLinecap="round"
                   className="animate-draw-arrow"
                 />
                 <path
                   d={`M ${binaryLeftX - 2} ${rowY} L ${binaryLeftX - 9.5} ${rowY - 4.2} L ${binaryLeftX - 8} ${rowY} L ${binaryLeftX - 9.5} ${rowY + 4.2} Z`}
-                  fill={isHighlighted ? "#059669" : "#1e1b18"}
+                  fill={isHighlighted ? "#059669" : "var(--ink, #1e1b18)"}
                 />
 
                 {/* Octet Label Pill: [ First Octet / 0 - 255 ] */}
@@ -1367,13 +1778,13 @@ export default function DnsResolverDiagram({
             PART 2B: STAGE 3 — CURLY BRACE + BINARY REPRESENTATION CARD + TOTAL BITS CARD
                      Positioned in direct horizontal alignment with the 4 Binary Pills!
            ================================================================= */}
-        {stage === 3 && braceVisible && (
+        {stage >= 3 && braceVisible && (
           <g className="binary-summary-braces">
             {/* Top half of Curly Brace `}` */}
             <path
               d={`M ${BRACE_START_X} ${BRACE_TOP_Y} Q ${BRACE_START_X + 12} ${BRACE_TOP_Y} ${BRACE_START_X + 12} ${BRACE_TOP_Y + 14} L ${BRACE_START_X + 12} ${BRACE_MID_Y - 10} Q ${BRACE_START_X + 12} ${BRACE_MID_Y} ${BRACE_TIP_X} ${BRACE_MID_Y}`}
               fill="none"
-              stroke="#1e1b18"
+              stroke="var(--ink, #1e1b18)"
               strokeWidth={2.4}
               strokeLinecap="round"
               className="animate-draw-arrow"
@@ -1382,7 +1793,7 @@ export default function DnsResolverDiagram({
             <path
               d={`M ${BRACE_START_X} ${BRACE_BOT_Y} Q ${BRACE_START_X + 12} ${BRACE_BOT_Y} ${BRACE_START_X + 12} ${BRACE_BOT_Y - 14} L ${BRACE_START_X + 12} ${BRACE_MID_Y + 10} Q ${BRACE_START_X + 12} ${BRACE_MID_Y} ${BRACE_TIP_X} ${BRACE_MID_Y}`}
               fill="none"
-              stroke="#1e1b18"
+              stroke="var(--ink, #1e1b18)"
               strokeWidth={2.4}
               strokeLinecap="round"
               className="animate-draw-arrow"
@@ -1393,20 +1804,20 @@ export default function DnsResolverDiagram({
               y1={BRACE_MID_Y}
               x2={CARDS_LEFT_X - 5}
               y2={BRACE_MID_Y}
-              stroke="#1e1b18"
+              stroke="var(--ink, #1e1b18)"
               strokeWidth={2.5}
               strokeLinecap="round"
               className="animate-draw-arrow"
             />
             <path
               d={`M ${CARDS_LEFT_X - 2} ${BRACE_MID_Y} L ${CARDS_LEFT_X - 10.5} ${BRACE_MID_Y - 4.8} L ${CARDS_LEFT_X - 8.5} ${BRACE_MID_Y} L ${CARDS_LEFT_X - 10.5} ${BRACE_MID_Y + 4.8} Z`}
-              fill="#1e1b18"
+              fill="var(--ink, #1e1b18)"
             />
           </g>
         )}
 
         {/* Top Card: [ 📄 | Binary Representation ] -> 11000000.10000000.10101000.00101011 */}
-        {stage === 3 && binaryCardVisible && (
+        {stage >= 3 && binaryCardVisible && (
           <g transform={`translate(${CARDS_LEFT_X}, ${BINARY_CARD_Y})`}>
             <g className="animate-card-slide">
               <rect
@@ -1509,7 +1920,7 @@ export default function DnsResolverDiagram({
         )}
 
         {/* Bottom Card: [ Total Bits ] -> 4 × 8 = 32 Bits = 4 Bytes = IPv4 */}
-        {stage === 3 && totalBitsCardVisible && (
+        {stage >= 3 && totalBitsCardVisible && (
           <g transform={`translate(${CARDS_LEFT_X}, ${TOTAL_BITS_CARD_Y})`}>
             <g className="animate-card-slide">
               <rect
@@ -1581,7 +1992,7 @@ export default function DnsResolverDiagram({
               y1={lineStartY}
               x2={lineEndX}
               y2={lineEndY}
-              stroke="#1e1b18"
+              stroke="var(--ink, #1e1b18)"
               strokeWidth={2.4}
               strokeLinecap="round"
             />
@@ -1615,8 +2026,8 @@ export default function DnsResolverDiagram({
             >
               <path
                 d="M 0 0 L -9.5 -4.8 L -7.2 0 L -9.5 4.8 Z"
-                fill={isGreenResponse ? "#10b981" : "#1e1b18"}
-                stroke="#1e1b18"
+                fill={isGreenResponse ? "#10b981" : "var(--ink, #1e1b18)"}
+                stroke="var(--ink, #1e1b18)"
                 strokeWidth={1}
                 strokeLinejoin="round"
               />
@@ -1629,8 +2040,8 @@ export default function DnsResolverDiagram({
             >
               <path
                 d="M 0 0 L -9.5 -4.8 L -7.2 0 L -9.5 4.8 Z"
-                fill={isRedRequest ? "#ef4444" : "#1e1b18"}
-                stroke="#1e1b18"
+                fill={isRedRequest ? "#ef4444" : "var(--ink, #1e1b18)"}
+                stroke="var(--ink, #1e1b18)"
                 strokeWidth={1}
                 strokeLinejoin="round"
               />
@@ -2171,137 +2582,628 @@ export default function DnsResolverDiagram({
           </>
         )}
 
-        <Cursor at={L_DISC_TOP} phase={demo.phase} />
+        {/* =================================================================
+            PART 6: STAGE 4 (STEP 5) — CIDR NOTATION (/24, /16, /08)
+            Network Prefix (Constant / Fix) + Host Identifier (Changes 1 - 255)
+           ================================================================= */}
+        {stage === 4 && (
+          <g key="stage-4-cidr-scene">
+            {/* 1. Bottom-Left [ 🌐 IP = 192.128.168.43/24 ] Pill + Horizontal Arrow */}
+            <g>
+              <g transform={`translate(${CIDR_IP_PILL_X}, ${CIDR_IP_PILL_Y})`}>
+                <g
+                  className="animate-pill-pop"
+                  style={{ animationDelay: "260ms" }}
+                >
+                  <rect
+                    x={2}
+                    y={3}
+                    width={CIDR_IP_PILL_W}
+                    height={CIDR_IP_PILL_H}
+                    rx={CIDR_IP_PILL_H / 2}
+                    fill="#1e1b18"
+                    opacity={0.15}
+                  />
+                  <rect
+                    x={0}
+                    y={0}
+                    width={CIDR_IP_PILL_W}
+                    height={CIDR_IP_PILL_H}
+                    rx={CIDR_IP_PILL_H / 2}
+                    fill="#f6ebd1"
+                    stroke="#1e1b18"
+                    strokeWidth={1.8}
+                  />
+
+                  {/* Crisp Wireframe Globe Icon */}
+                  <g
+                    transform={`translate(15, ${CIDR_IP_PILL_H / 2})`}
+                    fill="none"
+                    stroke="#1e1b18"
+                    strokeWidth={1.25}
+                  >
+                    <circle cx={0} cy={0} r={8.2} fill="#ffffff" />
+                    <ellipse cx={0} cy={0} rx={4} ry={8.2} />
+                    <line x1={-8.2} y1={0} x2={8.2} y2={0} />
+                    <line x1={-7} y1={-4.1} x2={7} y2={-4.1} />
+                    <line x1={-7} y1={4.1} x2={7} y2={4.1} />
+                    <line x1={0} y1={-8.2} x2={0} y2={8.2} />
+                  </g>
+
+                  <text
+                    x={29}
+                    y={18}
+                    fill="#1e1b18"
+                    fontSize={11.4}
+                    fontWeight={700}
+                    fontFamily="'Space Grotesk', sans-serif"
+                  >
+                    <tspan>{`IP = ${cidrProfile.ip} `}</tspan>
+                    <tspan fill="#ef4444" fontWeight={800}>
+                      {cidrProfile.suffix}
+                    </tspan>
+                  </text>
+                </g>
+              </g>
+
+              {/* Straight Horizontal Right Arrow toward the 4 Left Octet Cuboids */}
+              <g>
+                <line
+                  x1={CIDR_IP_PILL_X + CIDR_IP_PILL_W + 6}
+                  y1={CIDR_IP_PILL_Y + CIDR_IP_PILL_H / 2}
+                  x2={CIDR_IP_PILL_X + CIDR_IP_PILL_W + 62}
+                  y2={CIDR_IP_PILL_Y + CIDR_IP_PILL_H / 2}
+                  stroke="var(--ink, #1e1b18)"
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  className="animate-draw-arrow"
+                  style={{ animationDelay: "380ms" }}
+                />
+                <path
+                  d={`M ${CIDR_IP_PILL_X + CIDR_IP_PILL_W + 65} ${CIDR_IP_PILL_Y + CIDR_IP_PILL_H / 2} L ${CIDR_IP_PILL_X + CIDR_IP_PILL_W + 56.5} ${CIDR_IP_PILL_Y + CIDR_IP_PILL_H / 2 - 4.4} L ${CIDR_IP_PILL_X + CIDR_IP_PILL_W + 58.2} ${CIDR_IP_PILL_Y + CIDR_IP_PILL_H / 2} L ${CIDR_IP_PILL_X + CIDR_IP_PILL_W + 56.5} ${CIDR_IP_PILL_Y + CIDR_IP_PILL_H / 2 + 4.4} Z`}
+                  fill="var(--ink, #1e1b18)"
+                  className="animate-pill-pop"
+                  style={{ animationDelay: "560ms" }}
+                />
+              </g>
+            </g>
+
+            {/* 3. Left-Center Diagonal Row of 4 Isometric Octet Cuboids (192 · 168 · 1 · 0) */}
+            {CIDR_LEFT_CUBOIDS.map((cuboid, idx) => {
+              const val = cidrProfile.octets[idx];
+              const isSelected = selectedOctet === idx;
+              return (
+                <g
+                  key={`cidr-left-cuboid-${idx}`}
+                  className="animate-cuboid-drop"
+                  style={{ animationDelay: `${280 + idx * 95}ms` }}
+                >
+                  <Press
+                    label={`Octet ${idx + 1}: ${val} (${idx < cidrPrefixOctets ? "Network prefix" : "Host identifier"})`}
+                    onPress={() => handleOctetClick(idx)}
+                    data-hot={isSelected}
+                    className={`octet-cuboid-${idx}`}
+                  >
+                    <g>
+                      <Box
+                        x={cuboid.x}
+                        y={cuboid.y}
+                        z={isSelected ? 4 : 0}
+                        w={cuboid.w}
+                        d={cuboid.d}
+                        h={cuboid.h}
+                        r={9}
+                        top={
+                          <>
+                            <rect
+                              className="ik-detail"
+                              x={4.5}
+                              y={4.5}
+                              width={cuboid.w - 9}
+                              height={cuboid.d - 9}
+                              rx={6}
+                              opacity={0.55}
+                            />
+                            <text
+                              x={cuboid.w / 2}
+                              y={cuboid.d / 2 + 5.5}
+                              textAnchor="middle"
+                              fill="#111827"
+                              fontSize={17.5}
+                              fontWeight={800}
+                              fontFamily="'Space Grotesk', sans-serif"
+                            >
+                              {val}
+                            </text>
+                          </>
+                        }
+                      />
+                    </g>
+                  </Press>
+                </g>
+              );
+            })}
+
+            {/* 4. Tilted Curly Brace + Elbow Arrows -> [ Network prefix ] & [ Host identifier ] */}
+            {cidrArrowsReady && (
+              <g className="cidr-split-arrows">
+                <g key={`cidr-arrows-${cidrPrefixBits}`}>
+                  {/* Network Prefix Tilted Curly Brace (when >= 2 network octets) */}
+                  {netBraceInfo && (
+                    <>
+                      <path
+                        d={netBraceInfo.leftPath}
+                        fill="none"
+                        stroke="var(--ink, #1e1b18)"
+                        strokeWidth={2.2}
+                        strokeLinecap="round"
+                        className="animate-draw-arrow"
+                      />
+                      <path
+                        d={netBraceInfo.rightPath}
+                        fill="none"
+                        stroke="var(--ink, #1e1b18)"
+                        strokeWidth={2.2}
+                        strokeLinecap="round"
+                        className="animate-draw-arrow"
+                      />
+                    </>
+                  )}
+
+                  {/* Vertical-to-Right Elbow Arrow into [ Network prefix ] */}
+                  <path
+                    d={netElbowPath}
+                    fill="none"
+                    stroke="var(--ink, #1e1b18)"
+                    strokeWidth={2.2}
+                    strokeLinecap="round"
+                    className="animate-draw-arrow"
+                  />
+                  <path
+                    d={`M ${netArrowTargetX + 3} ${netArrowTargetY} L ${netArrowTargetX - 5.5} ${netArrowTargetY - 4.4} L ${netArrowTargetX - 3.8} ${netArrowTargetY} L ${netArrowTargetX - 5.5} ${netArrowTargetY + 4.4} Z`}
+                    fill="var(--ink, #1e1b18)"
+                  />
+
+                  {/* Subtle Flowing Coral Signal Dot along Network Prefix Arrow */}
+                  <g>
+                    <circle r={6.5} fill="rgba(244, 63, 94, 0.22)" />
+                    <circle
+                      r={3.3}
+                      fill="#f43f5e"
+                      stroke="#ffffff"
+                      strokeWidth={1.1}
+                    />
+                    <animateMotion
+                      dur="2.8s"
+                      repeatCount="indefinite"
+                      path={netElbowPath}
+                    />
+                  </g>
+
+                  {/* Host Identifier Tilted Curly Brace (when /16 or /08 has >= 2 host octets) */}
+                  {hostBraceInfo && (
+                    <>
+                      <path
+                        d={hostBraceInfo.leftPath}
+                        fill="none"
+                        stroke="var(--ink, #1e1b18)"
+                        strokeWidth={2.2}
+                        strokeLinecap="round"
+                        className="animate-draw-arrow"
+                      />
+                      <path
+                        d={hostBraceInfo.rightPath}
+                        fill="none"
+                        stroke="var(--ink, #1e1b18)"
+                        strokeWidth={2.2}
+                        strokeLinecap="round"
+                        className="animate-draw-arrow"
+                      />
+                    </>
+                  )}
+
+                  {/* Vertical-to-Right Elbow Arrow into [ Host identifier ] */}
+                  <path
+                    d={hostElbowPath}
+                    fill="none"
+                    stroke="var(--ink, #1e1b18)"
+                    strokeWidth={2.2}
+                    strokeLinecap="round"
+                    className="animate-draw-arrow"
+                    style={{ animationDelay: "120ms" }}
+                  />
+                  <path
+                    d={`M ${hostArrowTargetX + 3} ${hostArrowTargetY} L ${hostArrowTargetX - 5.5} ${hostArrowTargetY - 4.4} L ${hostArrowTargetX - 3.8} ${hostArrowTargetY} L ${hostArrowTargetX - 5.5} ${hostArrowTargetY + 4.4} Z`}
+                    fill="var(--ink, #1e1b18)"
+                  />
+
+                  {/* Subtle Flowing Sky-Blue Signal Dot along Host Identifier Arrow */}
+                  <g>
+                    <circle r={6.5} fill="rgba(59, 130, 246, 0.24)" />
+                    <circle
+                      r={3.3}
+                      fill="#2563eb"
+                      stroke="#ffffff"
+                      strokeWidth={1.1}
+                    />
+                    <animateMotion
+                      dur="2.8s"
+                      begin="-1.4s"
+                      repeatCount="indefinite"
+                      path={hostElbowPath}
+                    />
+                  </g>
+                </g>
+
+                {/* Top Center-Right Box: [ Network prefix ] */}
+                <g
+                  transform={`translate(${CIDR_MID_PILL_X}, ${CIDR_NET_PILL_Y})`}
+                >
+                  <g
+                    className="animate-pill-pop"
+                    style={{ animationDelay: "180ms" }}
+                  >
+                    <rect
+                      x={2}
+                      y={3}
+                      width={CIDR_MID_PILL_W}
+                      height={CIDR_MID_PILL_H}
+                      rx={6.5}
+                      fill="#1e1b18"
+                      opacity={0.13}
+                    />
+                    <rect
+                      x={0}
+                      y={0}
+                      width={CIDR_MID_PILL_W}
+                      height={CIDR_MID_PILL_H}
+                      rx={6.5}
+                      fill="#f6ebd1"
+                      stroke="#1e1b18"
+                      strokeWidth={1.35}
+                    />
+                    <text
+                      x={CIDR_MID_PILL_W / 2}
+                      y={22}
+                      textAnchor="middle"
+                      fill="#111111"
+                      fontSize={14.5}
+                      fontWeight={700}
+                      fontFamily="'Space Grotesk', sans-serif"
+                    >
+                      Network prefix
+                    </text>
+                    <text
+                      x={CIDR_MID_PILL_W / 2}
+                      y={CIDR_MID_PILL_H + 18}
+                      textAnchor="middle"
+                      fill="var(--ink, #1e1b18)"
+                      fontSize={11.5}
+                      fontWeight={600}
+                      fontFamily="'Space Grotesk', sans-serif"
+                    >
+                      {cidrProfile.netSubLabel}
+                    </text>
+                  </g>
+                </g>
+
+                {/* Bottom Center-Right Box: [ Host identifier ] */}
+                <g
+                  transform={`translate(${CIDR_MID_PILL_X}, ${CIDR_HOST_PILL_Y})`}
+                >
+                  <g
+                    className="animate-pill-pop"
+                    style={{ animationDelay: "280ms" }}
+                  >
+                    <rect
+                      x={2}
+                      y={3}
+                      width={CIDR_MID_PILL_W}
+                      height={CIDR_MID_PILL_H}
+                      rx={6.5}
+                      fill="#1e1b18"
+                      opacity={0.13}
+                    />
+                    <rect
+                      x={0}
+                      y={0}
+                      width={CIDR_MID_PILL_W}
+                      height={CIDR_MID_PILL_H}
+                      rx={6.5}
+                      fill="#f6ebd1"
+                      stroke="#1e1b18"
+                      strokeWidth={1.35}
+                    />
+                    <text
+                      x={CIDR_MID_PILL_W / 2}
+                      y={22}
+                      textAnchor="middle"
+                      fill="#111111"
+                      fontSize={14.5}
+                      fontWeight={700}
+                      fontFamily="'Space Grotesk', sans-serif"
+                    >
+                      Host identifier
+                    </text>
+                    <text
+                      x={CIDR_MID_PILL_W / 2}
+                      y={CIDR_MID_PILL_H + 18}
+                      textAnchor="middle"
+                      fill="var(--ink, #1e1b18)"
+                      fontSize={11.5}
+                      fontWeight={600}
+                      fontFamily="'Space Grotesk', sans-serif"
+                    >
+                      {cidrProfile.hostSubLabel}
+                    </text>
+                  </g>
+                </g>
+              </g>
+            )}
+
+            {/* 5. Right-Side Separated 3D Cuboids: Constant / Fix (Top) vs. Changes (1 - 255) (Bottom) */}
+            {cidrRightReady && (
+              <g className="cidr-right-split-group">
+                {/* Arrival / Change Pulse Ring under the Host Cuboid */}
+                {cidrHostRingKey > 0 && (
+                  <ellipse
+                    key={`cidr-host-pulse-${cidrHostRingKey}`}
+                    cx={lastHostShadowX}
+                    cy={lastHostShadowY + 6}
+                    rx={58}
+                    ry={28}
+                    fill="none"
+                    stroke="#3b82f6"
+                    strokeWidth={2.5}
+                    style={{
+                      transformBox: "fill-box",
+                      transformOrigin: "center",
+                      animation: "landing-shadow-ring 700ms ease-out both",
+                    }}
+                  />
+                )}
+
+                {[0, 1, 2, 3].map((idx) => {
+                  const [rx, ry] = cidrRightPos[idx]!;
+                  const isConst = idx < cidrPrefixOctets;
+                  const displayVal =
+                    idx === 3 && cidrHostOverride !== null
+                      ? cidrHostOverride
+                      : cidrProfile.octets[idx];
+                  const zLift = isConst && cidrConstLockPulse ? 3.5 : 0;
+
+                  return (
+                    <g
+                      key={`cidr-right-cuboid-${idx}`}
+                      className="animate-cuboid-drop"
+                      style={{
+                        animationDelay: isConst
+                          ? `${idx * 85}ms`
+                          : `${240 + (idx - cidrPrefixOctets) * 85}ms`,
+                      }}
+                    >
+                      <Press
+                        label={
+                          isConst
+                            ? `Constant Network Octet ${idx + 1}: ${displayVal} (Fixed across network)`
+                            : `Variable Host Octet ${idx + 1}: ${displayVal} (Click to cycle host ID)`
+                        }
+                        onPress={() => handleRightCidrCuboidClick(idx)}
+                        data-hot={idx === 3 && cidrHostOverride !== null}
+                        className={`octet-cuboid-${idx}`}
+                      >
+                        <g>
+                          <Box
+                            x={rx}
+                            y={ry}
+                            z={zLift}
+                            w={CUBOID_W}
+                            d={CUBOID_D}
+                            h={CUBOID_H}
+                            r={9}
+                            top={
+                              <>
+                                <rect
+                                  className="ik-detail"
+                                  x={4.5}
+                                  y={4.5}
+                                  width={CUBOID_W - 9}
+                                  height={CUBOID_D - 9}
+                                  rx={6}
+                                  opacity={0.55}
+                                />
+                                <text
+                                  x={CUBOID_W / 2}
+                                  y={CUBOID_D / 2 + 5.5}
+                                  textAnchor="middle"
+                                  fill="#111827"
+                                  fontSize={17.5}
+                                  fontWeight={800}
+                                  fontFamily="'Space Grotesk', sans-serif"
+                                >
+                                  {displayVal}
+                                </text>
+                              </>
+                            }
+                          />
+                        </g>
+                      </Press>
+                    </g>
+                  );
+                })}
+
+                {/* Isometric Tilted Label above Constant Group: "Constant / Fix" */}
+                <g
+                  transform={`translate(${constLabelX.toFixed(1)}, ${constLabelY.toFixed(1)}) rotate(30)`}
+                  pointerEvents="none"
+                >
+                  <g
+                    className="animate-pill-pop"
+                    style={{ animationDelay: "220ms" }}
+                  >
+                    <text
+                      x={0}
+                      y={0}
+                      textAnchor="middle"
+                      fill="var(--ink, #1e1b18)"
+                      fontSize={14}
+                      fontWeight={600}
+                      fontFamily="'Space Grotesk', sans-serif"
+                    >
+                      Constant / Fix
+                    </text>
+                  </g>
+                </g>
+
+                {/* Isometric Tilted Label above Variable Group: "Changes (0 - 255)" */}
+                <g
+                  transform={`translate(${varLabelX.toFixed(1)}, ${varLabelY.toFixed(1)}) rotate(30)`}
+                  pointerEvents="none"
+                >
+                  <g
+                    className="animate-pill-pop"
+                    style={{ animationDelay: "380ms" }}
+                  >
+                    <text
+                      x={0}
+                      y={0}
+                      textAnchor="middle"
+                      fill="var(--ink, #1e1b18)"
+                      fontSize={14}
+                      fontWeight={600}
+                      fontFamily="'Space Grotesk', sans-serif"
+                    >
+                      {cidrProfile.changesLabel}
+                    </text>
+                  </g>
+                </g>
+              </g>
+            )}
+          </g>
+        )}
+
+        {stage < 4 && <Cursor at={L_DISC_TOP} phase={demo.phase} />}
       </g>
     </Plate>
 
-      {/* =====================================================================
-          INTERACTIVE IPv4 <-> 32-BIT BINARY CONVERTER WIDGET (Bottom-Right)
-          Clean, tactile isometric card styling matching Chapter 1 cards:
-          - Left: IPv4 coral badge (no IPv6 button)
-          - Center: Sky-blue dual-line screen (editable input + single-line result)
-          - Right: Fixed-width Copy button whose icon turns into "✔" for 500ms
-          - Bottom: "Convert to IP" & "Convert to Binary" mint-green buttons
-         ===================================================================== */}
-      {converterCollapsed ? (
+    {stage === 4 && cidrSummaryReady && (
+      <div className="cidr-screen-rail">
         <div
-          className="mt-2 sm:mt-0 sm:absolute sm:bottom-4 sm:right-5 z-20 cursor-pointer rounded-xl border-2 border-[#1e1b18] bg-[#f4ead5] px-3 py-1.5 shadow-[2px_2px_0_rgba(30,27,24,0.18)] flex items-center gap-2 font-mono-code text-xs font-bold text-[#1e1b18] hover:bg-[#eae0cb] transition"
-          onClick={() => setConverterCollapsed(false)}
-          title="Click to expand IPv4 ↔ 32-Bit Binary Converter"
+          key={`cidr-info-${cidrPrefixBits}`}
+          className="stage-screen-card cidr-info-card"
+          role="region"
+          aria-label={`CIDR ${cidrProfile.suffix} network breakdown`}
         >
-          <span className="px-1.5 py-0.5 rounded bg-[#f28b82] text-[10px] font-black">IPv4</span>
-          <span>IPv4 ↔ Binary Converter</span>
-          <span className="text-xs">▲</span>
-        </div>
-      ) : (
-        <div
-          className="mt-2 sm:mt-0 sm:absolute sm:bottom-4 sm:right-5 z-20 w-full sm:w-[396px] rounded-xl border-2 border-[#1e1b18] bg-[#f4ead5] p-2.5 shadow-[3px_3px_0_rgba(30,27,24,0.18)]"
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => e.stopPropagation()}
-        >
-          {/* Top Row: [IPv4 Badge] + [Sky-Blue Input & Result Display] + [Fixed-Width Copy Button] */}
-          <div className="flex items-stretch gap-1.5">
-            {/* Left: Dedicated IPv4 Badge & Minimize */}
-            <button
-              type="button"
-              onClick={() => setConverterCollapsed(true)}
-              title="Minimize Converter"
-              className="w-[46px] shrink-0 rounded-lg border-[1.5px] border-[#1e1b18] bg-[#f28b82] hover:bg-[#ee7a70] px-1 py-1 flex flex-col items-center justify-center shadow-[0_1.5px_0_#1e1b18] active:translate-y-[1px] select-none transition"
-            >
-              <span className="font-mono-code text-[11px] font-extrabold tracking-tight text-[#1e1b18]">
-                IPv4
-              </span>
-              <span className="text-[9px] font-mono-code font-bold text-[#1e1b18]/70">▼ min</span>
-            </button>
-
-          {/* Center Sky-Blue Screen: Editable IPv4 / Binary Input + Single-Line Result */}
-          <div className="flex-1 min-w-0 rounded-lg border-[1.5px] border-[#1e1b18] bg-[#b4cffc] px-2.5 py-1.5 flex flex-col justify-between gap-1 shadow-[inset_0_1px_2px_rgba(30,27,24,0.12)]">
-            <div className="flex items-center gap-1">
-              <input
-                type="text"
-                value={converterInput}
-                onChange={(e) => handleConverterInputChange(e.target.value)}
-                placeholder="192.66.223.1 or 32-bit binary..."
-                aria-label="IPv4 or Binary input"
-                className="w-full bg-transparent font-mono-code text-[11.5px] font-bold text-[#1e1b18] placeholder:text-[#1e1b18]/45 focus:outline-none"
-              />
-              {converterInput.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setConverterInput("");
-                    setConverterOutput("= —");
-                    setConverterIsInvalid(false);
-                  }}
-                  title="Clear input"
-                  className="shrink-0 rounded px-1 font-mono-code text-[11px] font-bold text-[#1e1b18]/55 hover:bg-[#1e1b18]/10 hover:text-[#1e1b18]"
-                >
-                  ×
-                </button>
-              )}
+          <div className="cidr-info-card__mask">
+            <div className="cidr-info-card__mask-title">
+              <b>Subnet Mask :</b> {cidrProfile.subnetMask}
             </div>
-
-            <div
-              className={`w-full truncate border-t border-[#1e1b18]/20 pt-1 font-mono-code text-[9.6px] tracking-[-0.015em] font-bold ${
-                converterIsInvalid ? "text-[#b91c1c]" : "text-[#0f172a]"
-              }`}
-              title={converterOutput}
-            >
-              {converterOutput}
+            <div className="cidr-info-card__mask-bin">
+              {cidrProfile.subnetMaskBin}
             </div>
           </div>
 
-          {/* Right Fixed-Width Copy Button: Text stays "Copy", icon swaps to "✔" for 500ms */}
-          <button
-            type="button"
-            onClick={handleCopyConverter}
-            title="Copy result to clipboard"
-            className="w-[46px] shrink-0 rounded-lg border-[1.5px] border-[#1e1b18] bg-[#f4978e] hover:bg-[#ee857b] active:translate-y-[1px] py-1 flex flex-col items-center justify-center gap-1 font-mono-code text-[10px] font-bold text-[#1e1b18] shadow-[0_1.5px_0_#1e1b18] active:shadow-none transition"
-          >
-            <span className="leading-none">Copy</span>
-            <span className="flex h-3.5 w-3.5 items-center justify-center">
-              {copiedFlag ? (
-                <span className="text-[12px] leading-none font-black text-[#1e1b18]">
-                  ✔
-                </span>
-              ) : (
+          <div className="cidr-info-card__body">
+            <div className="cidr-info-card__bin">
+              <div className="cidr-info-card__bin-title">
+                Binary Representation:
+              </div>
+              <div className="cidr-info-card__bin-val">
+                {cidrProfile.binaryRep}
+              </div>
+            </div>
+
+            <div className="cidr-info-card__stats">
+              <div className="cidr-info-card__stat">
                 <svg
-                  width="13"
-                  height="13"
+                  className="cidr-info-card__icon"
                   viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="#1e1b18"
-                  strokeWidth="2.3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
+                  aria-hidden="true"
                 >
-                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  <ellipse cx="12" cy="5.5" rx="7.5" ry="2.8" fill="#60a5fa" stroke="#1e3a8a" strokeWidth="1.3" />
+                  <path d="M4.5 5.5v4.5c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8V5.5" fill="#3b82f6" stroke="#1e3a8a" strokeWidth="1.3" />
+                  <path d="M4.5 10v4.5c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8V10" fill="#2563eb" stroke="#1e3a8a" strokeWidth="1.3" />
+                  <path d="M4.5 14.5v4c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8v-4" fill="#1d4ed8" stroke="#1e3a8a" strokeWidth="1.3" />
                 </svg>
-              )}
-            </span>
-          </button>
+                <div className="cidr-info-card__stat-text">
+                  <div className="cidr-info-card__stat-label">
+                    Total IP Addresses:
+                  </div>
+                  <div className="cidr-info-card__stat-val">
+                    2<sup>{cidrProfile.hostBitsExp}</sup> = {cidrProfile.totalIps}
+                  </div>
+                </div>
+              </div>
+
+              <div className="cidr-info-card__stat">
+                <svg
+                  className="cidr-info-card__icon"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <circle cx="9" cy="8.5" r="3.4" fill="#3b82f6" stroke="#1e3a8a" strokeWidth="1.1" />
+                  <path d="M3 19c0-3.1 2.7-5 6-5s6 1.9 6 5" fill="#2563eb" stroke="#1e3a8a" strokeWidth="1.1" strokeLinejoin="round" />
+                  <circle cx="16.2" cy="9" r="2.8" fill="#f59e0b" stroke="#92400e" strokeWidth="1.1" />
+                  <path d="M13 19c.2-2.6 2.2-4.2 4.6-4.2 2 0 3.7 1.3 3.9 4.2" fill="#d97706" stroke="#92400e" strokeWidth="1.1" strokeLinejoin="round" />
+                </svg>
+                <div className="cidr-info-card__stat-text">
+                  <div className="cidr-info-card__stat-label">
+                    Usable Host Addresses:
+                  </div>
+                  <div className="cidr-info-card__stat-val">
+                    {cidrProfile.usableFormula}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="cidr-info-card__range">
+              <div className="cidr-info-card__range-title">
+                Example Network Range:
+              </div>
+              <div className="cidr-info-card__range-val">
+                {cidrProfile.rangeText}
+              </div>
+              <div className="cidr-info-card__range-sub">
+                {cidrProfile.rangeSub}
+              </div>
+            </div>
+          </div>
         </div>
 
-        {/* Bottom Row: [Convert to IP] | [Convert to Binary] */}
-        <div className="mt-2 grid grid-cols-2 gap-1.5">
-          <button
-            type="button"
-            onClick={handleConvertToIp}
-            className="rounded-lg border-[1.5px] border-[#1e1b18] bg-[#8fd19e] hover:bg-[#7ec48e] active:translate-y-[1px] py-1.5 px-2 font-mono-code text-xs font-bold text-[#1e1b18] shadow-[0_2px_0_#1e1b18] active:shadow-none transition"
+        <div
+          className="stage-screen-card cidr-screen-card"
+          role="region"
+          aria-label="CIDR prefix selector"
+        >
+          <div className="cidr-screen-card__banner">CIDR</div>
+          <p className="cidr-screen-card__desc">
+            network prefix + host identifier.
+          </p>
+          <div
+            className="cidr-screen-card__btns"
+            role="group"
+            aria-label="CIDR prefix length"
           >
-            Convert to IP
-          </button>
-          <button
-            type="button"
-            onClick={handleConvertToBinary}
-            className="rounded-lg border-[1.5px] border-[#1e1b18] bg-[#8fd19e] hover:bg-[#7ec48e] active:translate-y-[1px] py-1.5 px-2 font-mono-code text-xs font-bold text-[#1e1b18] shadow-[0_2px_0_#1e1b18] active:shadow-none transition"
-          >
-            Convert to Binary
-          </button>
+            {([24, 16, 8] as const).map((bits) => {
+              const isActive = cidrPrefixBits === bits;
+              const labelText = bits === 8 ? "/08" : `/${bits}`;
+              return (
+                <button
+                  key={bits}
+                  type="button"
+                  className={`cidr-screen-card__btn${isActive ? " is-active" : ""}`}
+                  aria-pressed={isActive}
+                  onClick={() => handleSelectCidrPrefix(bits)}
+                >
+                  {labelText}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
-      )}
+    )}
     </div>
   );
 }

@@ -1,0 +1,78 @@
+/* Checkout Till & Receipt Printer Styles */
+.fig-checkout-till {
+  --ct-led-on: #10b981;
+}
+
+.fig-checkout-till .ct-key {
+  font-size: 5.5px;
+  fill: var(--ik-ink-hi);
+}
+
+.fig-checkout-till .ct-total {
+  font-size: 5.2px;
+  letter-spacing: 0.12em;
+  fill: var(--ik-ink-hi);
+}
+
+.fig-checkout-till .ct-tag {
+  font-size: 4.5px;
+  letter-spacing: 0.12em;
+}
+
+.fig-checkout-till .ct-led {
+  fill: var(--ik-detail);
+}
+
+.fig-checkout-till .ct-led-lit {
+  fill: var(--ct-led-on);
+  opacity: 0;
+  transition: opacity 180ms ease var(--arrive, 540ms);
+}
+
+.fig-checkout-till .ct-led-lit[data-on="true"] {
+  opacity: 1;
+}
+
+.fig-checkout-till .ct-roll {
+  animation: ct-spin var(--feed, 900ms) cubic-bezier(0.32, 0.72, 0, 1)
+    var(--arrive, 540ms) both;
+}
+
+.fig-checkout-till .ct-receipt[data-state="out"] .ct-feed {
+  transform: translateY(var(--rh, 46px));
+  animation: ct-feed-out var(--feed, 900ms) cubic-bezier(0.22, 1, 0.36, 1)
+    var(--arrive, 540ms) forwards;
+}
+
+.fig-checkout-till .ct-receipt[data-state="gone"] {
+  animation: ct-tear-away 320ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+}
+
+@keyframes ct-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes ct-feed-out {
+  from {
+    transform: translateY(var(--rh, 46px));
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes ct-tear-away {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-18px) rotate(-4deg);
+  }
+}

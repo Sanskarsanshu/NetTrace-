@@ -1,0 +1,74 @@
+/* Firewall Rack animations and styles */
+.fig-firewall-rack {
+  --fw-threat: #e54d2e;
+  --fw-safe: #30a46c;
+}
+
+.fig-firewall-rack .fw-status {
+  fill: var(--fw-threat);
+  transition: fill 240ms var(--ik-ease) var(--done, 0ms);
+}
+
+.fig-firewall-rack[data-blocked="true"] .fw-status {
+  fill: var(--fw-safe);
+}
+
+.fig-firewall-rack .fw-tag {
+  font-size: 5.5px;
+  letter-spacing: 0.14em;
+}
+
+.fig-firewall-rack .fw-key {
+  font-size: 7.2px;
+  letter-spacing: 0.12em;
+  fill: var(--ik-ink-hi);
+}
+
+.fig-firewall-rack .fw-lamp {
+  fill: var(--ik-detail);
+  transition: fill 200ms var(--ik-ease);
+}
+
+.fig-firewall-rack .fw-lamp[data-threat="true"] {
+  fill: var(--fw-threat);
+  animation: ik-pulse 1.2s ease-in-out infinite;
+}
+
+.fig-firewall-rack[data-blocked="true"] .fw-lamp[data-threat="true"] {
+  fill: var(--ik-detail);
+  animation: none;
+  transition-delay: var(--seat, 0ms);
+}
+
+.fig-firewall-rack .fw-shutter {
+  transform: translateY(-9px);
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1) var(--u, 0ms);
+}
+
+.fig-firewall-rack[data-blocked="true"] .fw-shutter {
+  transform: translateY(0);
+  transition: transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1) var(--t, 0ms);
+}
+
+.fig-firewall-rack .fw-shown {
+  opacity: 0;
+  animation: fw-show 1ms linear var(--on, 0ms) forwards;
+}
+
+.fig-firewall-rack .fw-passing {
+  animation:
+    fw-show 1ms linear var(--on, 0ms) forwards,
+    fw-hide 1ms linear var(--off, 0ms) forwards;
+}
+
+@keyframes fw-show {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fw-hide {
+  to {
+    opacity: 0;
+  }
+}

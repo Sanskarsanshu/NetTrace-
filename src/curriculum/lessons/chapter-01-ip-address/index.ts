@@ -5,8 +5,8 @@ const ipAddressStructureLesson: Lesson = {
   moduleId: 'ch1-ip-fundamentals',
   title: 'IP Fundamental',
   summary:
-    'From domain request to 32-bit IPv4 octet breakdown: follow DNS resolution, 4 octets (0–255), and binary conversion.',
-  minutes: 10,
+    'From domain request to 32-bit IPv4 & CIDR notation: follow DNS resolution, 4 octets (0–255), binary conversion, and CIDR (/24, /16, /08) network vs. host split.',
+  minutes: 12,
   level: 'Beginner',
   metrics: [
     { id: 'dns', label: 'DNS' },
@@ -25,6 +25,7 @@ const ipAddressStructureLesson: Lesson = {
     { text: 'Why IPv4 addresses are split into 4 octets (0–255)', step: 3 },
     { text: 'Converting decimal octets into 8-bit binary numbers', step: 3 },
     { text: 'Why every IPv4 address is exactly 32 bits (4 bytes)', step: 4 },
+    { text: 'How CIDR (/24, /16, /08) splits Network Prefix vs. Host Identifier', step: 5 },
   ],
   steps: [
     {
@@ -189,11 +190,11 @@ const ipAddressStructureLesson: Lesson = {
     },
     {
       short: '32-Bit Total',
-      chapter: 'recap',
+      chapter: 'technique',
       title: 'Combining all 4 Octets into 32 Bits (4 Bytes = IPv4)',
       body: [
         'A curly brace gathers all four 8-bit binary octets together into the full 32-bit dotted binary string: <code>11000000.10000000.10101000.00101011</code>.',
-        'Every IPv4 address on Earth is exactly 32 bits (4 bytes). Use the interactive converter in the stage below to convert any IPv4 address into binary or back in real time!',
+        'Every IPv4 address on Earth is exactly 32 bits (4 bytes). Next, click <b>Next</b> to see how <b>CIDR notation</b> divides these 4 octets into a fixed Network Prefix and a changing Host Identifier!',
       ],
       callout: {
         kind: 'tip',
@@ -204,13 +205,6 @@ const ipAddressStructureLesson: Lesson = {
         '+ Curly brace aggregation',
         '+ 32-bit binary representation card',
         '+ Total bits calculation (4 × 8 = 32 Bits = 4 Bytes = IPv4)',
-        '+ Live IPv4 ↔ Binary converter',
-      ],
-      takeaways: [
-        'DNS translates human hostnames into routable 32-bit IPv4 addresses.',
-        'An IPv4 address consists of 4 decimal octets separated by dots (e.g. 192.128.168.43).',
-        'Each octet holds 8 bits ranging from 0 to 255.',
-        'Total size: 4 octets × 8 bits = 32 bits = 4 bytes.',
       ],
       metrics: {
         dns: { value: 'Resolved', level: 'good' },
@@ -220,28 +214,45 @@ const ipAddressStructureLesson: Lesson = {
         total: { value: '4 Bytes', level: 'good' },
       },
       scene: {
-        entities: [
-          {
-            id: 'client',
-            kind: 'laptop',
-            x: 0,
-            y: 0,
-            label: 'you',
-            tone: 'slate',
-            tags: [{ text: 'https://Example.com', tone: 'neutral', pos: 'top', icon: 'globe' }],
-          },
-          {
-            id: 'dns',
-            kind: 'server',
-            x: 0,
-            y: -6,
-            label: 'DNS',
-            sublabel: 'resolver',
-            tone: 'gold',
-            icon: 'globe',
-            tags: [{ text: '192.128.168.43', tone: 'neutral', pos: 'top' }],
-          },
-        ],
+        entities: [],
+        links: [],
+        flows: [],
+        cards: [],
+      },
+    },
+    {
+      short: 'CIDR (/24)',
+      chapter: 'recap',
+      title: 'CIDR Notation: Network Prefix (Constant) + Host Identifier (Changes)',
+      body: [
+        '<b>CIDR</b> (Classless Inter-Domain Routing) appends a slash prefix like <code>/24</code> to a network address such as <code>192.168.1.0/24</code> to define how many leading bits belong to the network.',
+        'With <code>/24</code> (Subnet Mask <code>255.255.255.0</code>), the first <b>24 bits (First 3 Octets: 192.168.1)</b> stay <b>Constant / Fix</b> as the Network prefix, while the remaining <b>08 bits (Last Octet)</b> form the Host identifier that <b>Changes (0 - 255)</b>—giving <code>2^8 = 256</code> total IPs and <code>256 - 2 = 254</code> usable host addresses (<code>192.168.1.0 – 192.168.1.255</code>).',
+      ],
+      callout: {
+        kind: 'insight',
+        title: 'CIDR = NETWORK PREFIX + HOST IDENTIFIER',
+        text: '/24 locks 24 bits (Subnet Mask 255.255.255.0) for the network and leaves 8 host bits (254 usable hosts). Switch between /24, /16, and /08 on the card to compare!',
+      },
+      changes: [
+        '+ Upgraded /24 example to 192.168.1.0/24 with bit & octet captions',
+        '+ Added Subnet Mask (255.255.255.0), Binary, Total IPs (256), Usable Hosts (254) & Range card',
+        '+ Stacked interactive CIDR (/24, /16, /08) selector pinned cleanly on the right',
+      ],
+      takeaways: [
+        'DNS translates human hostnames into routable 32-bit IPv4 addresses.',
+        'An IPv4 address has 4 octets × 8 bits = 32 bits (each octet 0–255).',
+        'CIDR (/24, /16, /08) splits an IP into Network Prefix + Host Identifier.',
+        '/24 uses mask 255.255.255.0 (24 network bits) → 2^8 = 256 total IPs (254 usable hosts).',
+      ],
+      metrics: {
+        dns: { value: 'Resolved', level: 'good' },
+        ip: { value: '192.168.1.0/24', level: 'good' },
+        octets: { value: '3 Net + 1 Host', level: 'good' },
+        bits: { value: '24 + 8 Bits', level: 'good' },
+        total: { value: '254 Usable', level: 'good' },
+      },
+      scene: {
+        entities: [],
         links: [],
         flows: [],
         cards: [],

@@ -5,6 +5,13 @@ import DnsResolverDiagram, {
   DNS_TARGETS,
   type StoryStage,
 } from '@/components/ui/dns-resolver-diagram';
+import LanGatewayDiagram, {
+  GATEWAY_INFO,
+  type LanStage,
+} from '@/components/ui/lan-gateway-diagram';
+import NetworksHostsCidrDiagram, {
+  type CidrStage,
+} from '@/components/ui/networks-hosts-cidr-diagram';
 import { configureSound, soundPreference } from 'react-isokit';
 import './styles/main.css';
 import { UI_ICONS } from './engine/icons';
@@ -20,9 +27,10 @@ import {
   renderCheatsheetsView,
   renderNetLabView,
   renderPracticeView,
+  renderToolsView,
 } from './views/secondaryViews';
 
-type TabMode = 'learn' | 'practice' | 'lab' | 'cheatsheets';
+type TabMode = 'learn' | 'practice' | 'lab' | 'tools' | 'cheatsheets';
 
 const STORAGE_DONE = 'nettrace:done';
 const STORAGE_THEME = 'nettrace:theme';
@@ -96,7 +104,7 @@ class NetTraceApp {
   private readHash() {
     const h = location.hash.replace(/^#\/?/, '');
     if (!h) return;
-    if (h === 'practice' || h === 'lab' || h === 'cheatsheets') {
+    if (h === 'practice' || h === 'lab' || h === 'tools' || h === 'cheatsheets') {
       this.tab = h;
       return;
     }
@@ -231,6 +239,7 @@ class NetTraceApp {
       { id: 'learn', label: 'Learn', icon: UI_ICONS.book },
       { id: 'practice', label: 'Practice', icon: UI_ICONS.practice },
       { id: 'lab', label: 'Net Lab', icon: UI_ICONS.lab },
+      { id: 'tools', label: 'Tools', icon: UI_ICONS.tools },
       { id: 'cheatsheets', label: 'Cheatsheets', icon: UI_ICONS.cheatsheet },
     ];
     return items
@@ -276,6 +285,7 @@ class NetTraceApp {
       subEl.style.display = '';
       if (tab === 'practice') renderPracticeView(subEl);
       else if (tab === 'lab') renderNetLabView(subEl);
+      else if (tab === 'tools') renderToolsView(subEl);
       else renderCheatsheetsView(subEl);
     }
     this.updateHash();
@@ -370,7 +380,7 @@ class NetTraceApp {
         this.togglePause();
       } else if (e.key.toLowerCase() === 'r') {
         e.preventDefault();
-        if (this.currentLessonId === 'ip-address-structure') {
+        if (this.isReactStageLesson()) {
           this.replayKey++;
           this.renderStep(true);
         } else {
@@ -378,13 +388,25 @@ class NetTraceApp {
         }
       } else if (e.key === '+' || e.key === '=') {
         e.preventDefault();
-        this.stage?.zoomIn();
+        if (this.isReactStageLesson()) {
+          window.dispatchEvent(new CustomEvent('nettrace:camera', { detail: 'zoom-in' }));
+        } else {
+          this.stage?.zoomIn();
+        }
       } else if (e.key === '-' || e.key === '_') {
         e.preventDefault();
-        this.stage?.zoomOut();
+        if (this.isReactStageLesson()) {
+          window.dispatchEvent(new CustomEvent('nettrace:camera', { detail: 'zoom-out' }));
+        } else {
+          this.stage?.zoomOut();
+        }
       } else if (e.key === '0') {
         e.preventDefault();
-        this.stage?.resetView();
+        if (this.isReactStageLesson()) {
+          window.dispatchEvent(new CustomEvent('nettrace:camera', { detail: 'reset' }));
+        } else {
+          this.stage?.resetView();
+        }
       }
     });
   }
@@ -546,6 +568,20 @@ class NetTraceApp {
     this.updateHash();
   }
 
+  private isReactStageLesson(id = this.currentLessonId): boolean {
+    return (
+      id === 'ip-address-structure' ||
+      id === 'networks-hosts-cidr' ||
+      id === 'lan-gateway-switch'
+    );
+  }
+
+  private getNextReadyLesson(afterId = this.currentLessonId) {
+    const readyList = SYLLABUS.flatMap((m) => m.lessons).filter((l) => l.ready);
+    const idx = readyList.findIndex((l) => l.id === afterId);
+    return idx >= 0 && idx + 1 < readyList.length ? readyList[idx + 1] : null;
+  }
+
   private renderStep(stagger: boolean) {
     const lesson = this.currentLesson!;
     const step = lesson.steps[this.stepIdx];
@@ -561,6 +597,9 @@ class NetTraceApp {
 
     // 1. Render Stage
     const isCh1 = this.currentLessonId === 'ip-address-structure';
+    const isCidr = this.currentLessonId === 'networks-hosts-cidr';
+    const isCh2 = this.currentLessonId === 'lan-gateway-switch';
+    const isReactStage = this.isReactStageLesson();
     const canvasEl = document.getElementById('stage-canvas')!;
     const svgEl = canvasEl.querySelector<SVGSVGElement>('svg.stage-svg');
     let reactMount = document.getElementById('react-stage-mount');
@@ -572,7 +611,7 @@ class NetTraceApp {
     }
 
     const legendEl = document.getElementById('stage-legend');
-    if (legendEl) legendEl.style.display = isCh1 ? 'none' : 'flex';
+    if (legendEl) legendEl.style.display = isReactStage ? 'none' : 'flex';
 
     if (isCh1) {
       canvasEl.classList.add('is-react-stage');
@@ -583,10 +622,10 @@ class NetTraceApp {
         this.reactStageRoot = createRoot(reactMount);
       }
 
-      const stageNum = Math.max(0, Math.min(3, this.stepIdx)) as StoryStage;
+      const stageNum = Math.max(0, Math.min(4, this.stepIdx)) as StoryStage;
       this.reactStageRoot.render(
         <DnsResolverDiagram
-          key={`dns-stage-${stageNum}-${this.targetDomainIdx}-${this.replayKey}`}
+          key={`dns-stage-${this.targetDomainIdx}-${this.replayKey}`}
           stage={stageNum}
           targetIndex={this.targetDomainIdx}
           onOctetRevealChange={(count) => {
@@ -598,6 +637,38 @@ class NetTraceApp {
           }}
         />
       );
+    } else if (isCidr) {
+      canvasEl.classList.add('is-react-stage');
+      if (svgEl) svgEl.style.display = 'none';
+      reactMount.style.display = 'block';
+
+      if (!this.reactStageRoot) {
+        this.reactStageRoot = createRoot(reactMount);
+      }
+
+      const cidrStageNum = Math.max(0, Math.min(6, this.stepIdx)) as CidrStage;
+      this.reactStageRoot.render(
+        <NetworksHostsCidrDiagram
+          key={`cidr-stage-${this.replayKey}`}
+          stage={cidrStageNum}
+        />
+      );
+    } else if (isCh2) {
+      canvasEl.classList.add('is-react-stage');
+      if (svgEl) svgEl.style.display = 'none';
+      reactMount.style.display = 'block';
+
+      if (!this.reactStageRoot) {
+        this.reactStageRoot = createRoot(reactMount);
+      }
+
+      const lanStageNum = Math.max(0, Math.min(8, this.stepIdx)) as LanStage;
+      this.reactStageRoot.render(
+        <LanGatewayDiagram
+          key={`lan-stage-${this.replayKey}`}
+          stage={lanStageNum}
+        />
+      );
     } else {
       canvasEl.classList.remove('is-react-stage');
       if (svgEl) svgEl.style.display = 'block';
@@ -607,43 +678,12 @@ class NetTraceApp {
 
     this.renderStageTools();
 
-    // 2. Render HUD chips with smooth numeric count-up
+    // 2. Hide top-left HUD chips so the middle stage expands to full height
     const activeTarget = DNS_TARGETS[this.targetDomainIdx] || DNS_TARGETS[0];
-    const hud = document.getElementById('stage-hud')!;
-    hud.innerHTML = lesson.metrics
-      .map((m) => {
-        let mv: MetricValue = step.metrics[m.id] || { value: '—', level: 'neutral' };
-        if (isCh1) {
-          if (m.id === 'ip') {
-            mv = this.stepIdx === 0
-              ? { value: '—', level: 'neutral' }
-              : { value: activeTarget.ip, level: 'good' };
-          } else if (m.id === 'octets') {
-            mv = this.stepIdx === 0
-              ? { value: '0 / 4', level: 'neutral' }
-              : this.stepIdx === 1
-                ? { value: '0 / 4', level: 'neutral' }
-                : { value: `${this.revealedOctetsCount || 4} / 4`, level: 'good' };
-          }
-        }
-        const changed = this.lastMetrics[m.id] !== undefined && this.lastMetrics[m.id] !== mv.value;
-        return `
-          <div class="chip ${changed ? 'is-changed' : ''}" data-level="${mv.level || 'neutral'}" data-metric="${m.id}">
-            <span class="chip__label">${m.label}</span>
-            <span class="chip__value" data-val>${mv.value}${mv.suffix || ''}</span>
-          </div>`;
-      })
-      .join('');
-
-    // Animate numeric transitions
-    for (const m of lesson.metrics) {
-      const mv = step.metrics[m.id];
-      const prev = this.lastMetrics[m.id];
-      if (mv && typeof mv.value === 'number' && typeof prev === 'number' && prev !== mv.value) {
-        const valEl = hud.querySelector(`[data-metric="${m.id}"] [data-val]`) as HTMLElement | null;
-        if (valEl) this.animateNumber(valEl, prev, mv.value, mv.suffix || '');
-      }
-      if (mv) this.lastMetrics[m.id] = mv.value;
+    const hud = document.getElementById('stage-hud');
+    if (hud) {
+      hud.innerHTML = '';
+      hud.style.display = 'none';
     }
 
     // 3. Render Timeline
@@ -763,11 +803,9 @@ class NetTraceApp {
           <span class="btn-next__label">${
             nextStep
               ? `Next: ${nextStep.short}`
-              : this.currentLessonId === 'ip-address-structure'
-                ? 'Next Lesson: The OSI Model'
-                : this.currentLessonId === 'osi-7-layers'
-                  ? 'Next Lesson: TCP Handshake'
-                  : 'Take OSI Practice Quiz'
+              : this.getNextReadyLesson()
+                ? `Next Lesson: ${this.getNextReadyLesson()!.title}`
+                : 'Take Practice Quiz'
           }</span>
           ${UI_ICONS.arrowRight}
         </button>
@@ -778,9 +816,9 @@ class NetTraceApp {
 
     guide.querySelector('#btn-back')?.addEventListener('click', () => this.goToStep(this.stepIdx - 1));
     guide.querySelector('#btn-next')?.addEventListener('click', () => {
+      const nextReady = this.getNextReadyLesson();
       if (nextStep) this.goToStep(this.stepIdx + 1);
-      else if (this.currentLessonId === 'ip-address-structure') this.openLesson('osi-7-layers', 0, true);
-      else if (this.currentLessonId === 'osi-7-layers') this.openLesson('tcp-handshake', 0, true);
+      else if (nextReady) this.openLesson(nextReady.id, 0, true);
       else this.switchTab('practice');
     });
     guide.querySelector('#btn-speak')?.addEventListener('click', () => this.toggleSpeech());
@@ -792,28 +830,16 @@ class NetTraceApp {
   private renderStageTools() {
     const tools = document.querySelector<HTMLElement>('.stage__tools');
     if (!tools) return;
-    const isCh1 = this.currentLessonId === 'ip-address-structure';
 
-    if (isCh1) {
+    if (this.isReactStageLesson()) {
       let sfxOn = false;
       try {
         sfxOn = soundPreference.get();
       } catch {}
       tools.innerHTML = `
-        <div class="stage__domains" id="stage-domains">
-          ${DNS_TARGETS.map(
-            (t, i) => `
-            <button
-              type="button"
-              class="stage-domain-btn ${this.targetDomainIdx === i ? 'is-active' : ''}"
-              data-domain="${i}"
-              title="Target: ${t.domain} (${t.ip})"
-            >
-              <span>${t.domain}</span>
-              <small>(${t.ip})</small>
-            </button>`
-          ).join('')}
-        </div>
+        <button class="tool tool--icon" id="btn-zoom-in" title="Zoom in (+)" aria-label="Zoom in">${UI_ICONS.zoomIn}</button>
+        <button class="tool tool--icon" id="btn-zoom-out" title="Zoom out (-)" aria-label="Zoom out">${UI_ICONS.zoomOut}</button>
+        <button class="tool" id="btn-fit" title="Reset zoom & pan (0)" hidden>Fit</button>
         <button class="tool" id="btn-replay" title="Replay step animation (R)">
           ${UI_ICONS.replay} <span>Replay</span>
         </button>
@@ -822,11 +848,14 @@ class NetTraceApp {
         </button>
       `;
 
-      tools.querySelectorAll<HTMLButtonElement>('[data-domain]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          this.targetDomainIdx = Number(btn.dataset.domain);
-          this.renderStep(false);
-        });
+      tools.querySelector('#btn-zoom-in')?.addEventListener('click', () => {
+        window.dispatchEvent(new CustomEvent('nettrace:camera', { detail: 'zoom-in' }));
+      });
+      tools.querySelector('#btn-zoom-out')?.addEventListener('click', () => {
+        window.dispatchEvent(new CustomEvent('nettrace:camera', { detail: 'zoom-out' }));
+      });
+      tools.querySelector('#btn-fit')?.addEventListener('click', () => {
+        window.dispatchEvent(new CustomEvent('nettrace:camera', { detail: 'reset' }));
       });
 
       tools.querySelector('#btn-replay')?.addEventListener('click', () => {

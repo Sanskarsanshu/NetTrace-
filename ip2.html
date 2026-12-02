@@ -1,0 +1,1444 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Computer Networks | IPv4 Structure</title>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+
+:root{
+  --bg:#f5efe5;
+  --surface:#fbf7ef;
+  --ink:#292638;
+  --muted:#827d88;
+  --line:#d9cebd;
+  --blue:#a9c9ef;
+  --purple:#d9c4ef;
+  --green:#cce5b9;
+  --orange:#f7d4ad;
+  --red:#e9aaa0;
+  --shadow:0 12px 28px #32271b13;
+}
+
+*{box-sizing:border-box}
+body{
+  margin:0;
+  padding:12px;
+  background:#e7e0d5;
+  color:var(--ink);
+  font-family:'Space Grotesk',sans-serif;
+}
+button{font:inherit}
+.app{
+  width:100%;
+  max-width:1600px;
+  margin:auto;
+  padding:20px;
+  border:1px solid #d4c8b8;
+  border-radius:16px;
+  background:var(--bg);
+  box-shadow:var(--shadow);
+}
+.header{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:20px;
+  margin-bottom:16px;
+}
+.eyebrow{
+  font:11px 'DM Mono',monospace;
+  color:var(--muted);
+  letter-spacing:.5px;
+  margin-bottom:7px;
+}
+h1{
+  font-size:30px;
+  letter-spacing:-1.2px;
+  margin:0;
+}
+.subtitle{
+  font:12px 'DM Mono',monospace;
+  color:var(--muted);
+  margin-top:7px;
+}
+.header-tags{display:flex;gap:8px;flex-wrap:wrap}
+.tag{
+  padding:8px 13px;
+  border:1px solid #bfb29f;
+  background:#fffaf2;
+  border-radius:30px;
+  font:10px 'DM Mono',monospace;
+}
+
+/* MAIN LAYOUT */
+
+.main{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 315px;
+  gap:14px;
+}
+.left{min-width:0}
+
+/* ANIMATION STAGE */
+
+.stage{
+  position:relative;
+  height:620px;
+  overflow:hidden;
+  border:1px solid var(--line);
+  border-radius:13px;
+  background-color:#faf5eb;
+  background-image:
+    linear-gradient(30deg,transparent 49.5%,#cfc2b322 50%,transparent 50.5%),
+    linear-gradient(150deg,transparent 49.5%,#cfc2b322 50%,transparent 50.5%);
+  background-size:42px 24px;
+  box-shadow:0 4px 10px #35251a09;
+  isolation:isolate;
+}
+.stage::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background:radial-gradient(ellipse at center,transparent 40%,#f4ede2aa 100%);
+  z-index:-1;
+}
+
+/* TOP STATUS */
+
+.status{
+  position:absolute;
+  top:15px;
+  left:15px;
+  display:flex;
+  gap:8px;
+  z-index:20;
+}
+.status-item{
+  min-width:100px;
+  padding:8px 11px;
+  border:1px solid #d4c8b8;
+  border-radius:9px;
+  background:#fffaf2ed;
+}
+.status-item small{
+  display:block;
+  font:9px 'DM Mono',monospace;
+  color:var(--muted);
+  margin-bottom:4px;
+}
+.status-item b{font:12px 'DM Mono',monospace}
+.stage-controls{
+  position:absolute;
+  top:15px;
+  right:15px;
+  z-index:20;
+  display:flex;
+  gap:7px;
+}
+.control{
+  padding:8px 12px;
+  background:#fffaf3;
+  border:1px solid #383441;
+  border-radius:8px;
+  cursor:pointer;
+  font:11px 'DM Mono',monospace;
+  transition:.2s;
+}
+.control:hover{background:#e9e1d5;transform:translateY(-2px)}
+
+/* WORLD */
+
+.world{
+  position:absolute;
+  inset:70px 0 0;
+  perspective:1100px;
+}
+.obj{
+  position:absolute;
+  opacity:0;
+  pointer-events:none;
+  transform:translateY(35px) scale(.88);
+  transition:
+    opacity .65s ease,
+    transform .8s cubic-bezier(.2,.8,.2,1),
+    left .8s cubic-bezier(.2,.8,.2,1),
+    top .8s cubic-bezier(.2,.8,.2,1);
+}
+.obj.on{
+  opacity:1;
+  transform:translateY(0) scale(1);
+}
+.obj.instant{transition:none!important}
+
+/* LAPTOP */
+
+.laptop{
+  left:12%;
+  top:25%;
+  width:285px;
+  z-index:4;
+}
+.laptop svg{width:100%;filter:drop-shadow(0 16px 12px #25334a25)}
+.laptop-caption{
+  width:max-content;
+  margin:-2px auto 0;
+  text-align:center;
+  padding:8px 18px;
+  border-radius:9px;
+  border:1px solid #6d91bb;
+  background:#d7e7fa;
+  box-shadow:0 4px 0 #94b3d6;
+}
+.laptop-caption b{font-size:14px}
+.laptop-caption small{
+  display:block;
+  font:9px 'DM Mono';
+  margin-top:3px;
+}
+
+/* ADDRESS BLOCK */
+
+.address{
+  left:58%;
+  top:17%;
+  width:380px;
+  z-index:6;
+}
+.address-heading{
+  width:max-content;
+  margin:auto auto 13px;
+  padding:9px 20px;
+  border:1.5px solid #9e80bd;
+  background:#eee2fa;
+  border-radius:25px;
+  box-shadow:0 3px 0 #c9b2df;
+  font:12px 'DM Mono',monospace;
+}
+.address-cuboid{
+  position:relative;
+  display:flex;
+  align-items:center;
+  gap:5px;
+  padding:17px 12px;
+  border:2px solid #9f80bf;
+  border-radius:13px;
+  background:linear-gradient(140deg,#f1e8fb,#d9c6ef);
+  box-shadow:0 9px 0 #c0a7db,0 17px 24px #30213d18;
+}
+.address-cuboid::before{
+  content:"";
+  position:absolute;
+  top:-10px;
+  left:12px;
+  right:12px;
+  height:16px;
+  background:#f4eafa;
+  border:1.5px solid #9f80bf;
+  border-radius:5px;
+  transform:skewX(-20deg);
+}
+.address-part{
+  position:relative;
+  flex:1;
+  text-align:center;
+  padding:12px 2px;
+  font-size:30px;
+  font-weight:700;
+  border-radius:7px;
+  transition:.3s;
+}
+.address-part.p1{background:#d5e6fb}
+.address-part.p2{background:#e7d9f6}
+.address-part.p3{background:#dceccb}
+.address-part.p4{background:#ffe3c5}
+.address-part.active{
+  outline:3px solid #fff;
+  box-shadow:0 0 0 3px #76618e,0 0 25px #ad8bc9;
+  transform:translateY(-7px);
+}
+.dot{font-size:24px;font-weight:700}
+
+/* CONNECTING ARROWS */
+
+.connection{
+  position:absolute;
+  left:30%;
+  top:28%;
+  width:29%;
+  height:150px;
+  opacity:0;
+  z-index:2;
+  transition:opacity .5s;
+}
+.connection.on{opacity:1}
+.connection svg{width:100%;height:100%;overflow:visible}
+.connection path{
+  fill:none;
+  stroke:#292638;
+  stroke-width:3;
+  stroke-dasharray:9 8;
+  stroke-dashoffset:300;
+  stroke-linecap:round;
+}
+.connection.on path{animation:drawLine 1.4s ease forwards}
+.connection .moving-dot{
+  fill:#d7c5ec;
+  stroke:#292638;
+  stroke-width:2;
+}
+@keyframes drawLine{to{stroke-dashoffset:0}}
+
+/* OCTET CUBOIDS */
+
+.octet-container{
+  position:absolute;
+  top:57%;
+  left:50%;
+  transform:translateX(-50%);
+  display:flex;
+  justify-content:center;
+  gap:20px;
+  width:95%;
+  z-index:8;
+}
+.octet{
+  width:145px;
+  flex:0 1 145px;
+  min-width:0;
+  opacity:0;
+  transform:translateY(55px) rotateX(-18deg) scale(.75);
+  transition:
+    opacity .65s,
+    transform .75s cubic-bezier(.2,.8,.2,1);
+}
+.octet.on{
+  opacity:1;
+  transform:translateY(0) rotateX(0) scale(1);
+}
+.cube{
+  position:relative;
+  height:105px;
+  display:grid;
+  place-items:center;
+  border:2px solid;
+  border-radius:10px;
+  font-size:34px;
+  font-weight:700;
+  box-shadow:0 9px 0 #00000015,0 16px 20px #00000012;
+}
+.cube::before{
+  content:"";
+  position:absolute;
+  left:8px;
+  right:8px;
+  top:-11px;
+  height:18px;
+  border:1.5px solid;
+  border-radius:5px;
+  transform:skewX(-28deg);
+}
+.cube::after{
+  content:"";
+  position:absolute;
+  right:-12px;
+  top:5px;
+  width:12px;
+  height:85px;
+  border:1px solid;
+  border-radius:0 5px 5px 0;
+  transform:skewY(-35deg);
+  transform-origin:left top;
+}
+.octet:nth-child(1) .cube{background:#c8def9;border-color:#78a1d0}
+.octet:nth-child(1) .cube::before,.octet:nth-child(1) .cube::after{background:#e3effe;border-color:#78a1d0}
+.octet:nth-child(2) .cube{background:#dfcdf2;border-color:#aa8acb}
+.octet:nth-child(2) .cube::before,.octet:nth-child(2) .cube::after{background:#f0e5fa;border-color:#aa8acb}
+.octet:nth-child(3) .cube{background:#d6eac5;border-color:#92b778}
+.octet:nth-child(3) .cube::before,.octet:nth-child(3) .cube::after{background:#e9f5df;border-color:#92b778}
+.octet:nth-child(4) .cube{background:#ffdfb9;border-color:#dda66d}
+.octet:nth-child(4) .cube::before,.octet:nth-child(4) .cube::after{background:#fff0d9;border-color:#dda66d}
+
+.octet-label{
+  text-align:center;
+  margin-top:18px;
+  font-weight:700;
+  font-size:13px;
+}
+.octet-label small{
+  display:block;
+  margin-top:4px;
+  font:10px 'DM Mono';
+  color:var(--muted);
+}
+.octet.focus .cube{
+  transform:translateY(-12px);
+  box-shadow:0 9px 0 #00000012,0 0 0 4px white,0 0 0 6px #8d72aa,0 15px 30px #00000020;
+}
+.octet.focus .octet-label{color:#70538d}
+
+/* BINARY TRANSFORMATION */
+
+.binary-container{
+  position:absolute;
+  top:60%;
+  left:50%;
+  transform:translate(-50%,-50%);
+  display:flex;
+  flex-direction:column;
+  gap:14px;
+  width:90%;
+  z-index:10;
+}
+.binary-group{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  opacity:0;
+  transform:translateY(20px) scale(.95);
+  transition:.55s;
+}
+.binary-group.on{opacity:1;transform:translateY(0) scale(1)}
+.binary-title{
+  width:100px;
+  font:11px 'DM Mono';
+  text-align:right;
+  flex-shrink:0;
+}
+.bits{display:flex;gap:5px}
+.bit{
+  width:31px;
+  height:42px;
+  display:grid;
+  place-items:center;
+  border:1px solid #789bc9;
+  border-radius:5px;
+  background:#d9e8fa;
+  font:15px 'DM Mono';
+  font-weight:500;
+  box-shadow:0 3px 0 #a8c3e1;
+}
+.binary-group:nth-child(2) .bit{background:#eadcf8;border-color:#b69acb;box-shadow:0 3px 0 #cbb2df}
+.binary-group:nth-child(3) .bit{background:#e1efd4;border-color:#9ebd86;box-shadow:0 3px 0 #bfd8aa}
+.binary-group:nth-child(4) .bit{background:#ffead3;border-color:#dfb17d;box-shadow:0 3px 0 #edc99d}
+.binary-value{
+  font:11px 'DM Mono';
+  width:35px;
+  text-align:left;
+  color:var(--muted);
+}
+
+/* TOTAL SIZE */
+
+.total{
+  position:absolute;
+  top:48%;
+  left:50%;
+  transform:translate(-50%,-50%) scale(.85);
+  opacity:0;
+  width:80%;
+  text-align:center;
+  transition:.7s;
+  z-index:12;
+}
+.total.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.total-number{
+  font-size:72px;
+  font-weight:700;
+  letter-spacing:-4px;
+  color:#6f558d;
+}
+.total-caption{
+  font:14px 'DM Mono';
+  margin-top:4px;
+}
+.total-equation{
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:14px;
+  margin-top:28px;
+}
+.equation-card{
+  padding:17px 25px;
+  border:1.5px solid #a98acb;
+  border-radius:12px;
+  background:#eee3f8;
+  box-shadow:0 5px 0 #cfb7e3;
+}
+.equation-card b{font-size:24px;display:block}
+.equation-card small{font:10px 'DM Mono';color:var(--muted)}
+.equation-sign{font-size:24px;font-weight:700}
+
+/* FINAL SCENE */
+
+.final-scene{
+  position:absolute;
+  top:44%;
+  left:50%;
+  width:90%;
+  transform:translate(-50%,-50%) scale(.9);
+  opacity:0;
+  text-align:center;
+  transition:.7s;
+  z-index:15;
+}
+.final-scene.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.final-title{font:12px 'DM Mono';color:var(--muted);margin-bottom:20px}
+.final-address{
+  display:flex;
+  justify-content:center;
+  gap:7px;
+}
+.final-octet{
+  padding:20px 15px;
+  min-width:100px;
+  border:2px solid;
+  border-radius:10px;
+  font-size:34px;
+  font-weight:700;
+  box-shadow:0 7px 0 #00000013;
+}
+.final-octet:nth-child(1){background:#d5e6fb;border-color:#83a7d1}
+.final-octet:nth-child(2){background:#e7d9f6;border-color:#ad90ca}
+.final-octet:nth-child(3){background:#dceccb;border-color:#99ba7e}
+.final-octet:nth-child(4){background:#ffe3c5;border-color:#dfb17d}
+.final-dot{align-self:center;font-size:30px}
+.final-equation{
+  margin:30px auto 0;
+  width:max-content;
+  padding:13px 23px;
+  border:1px solid #a88cc6;
+  border-radius:30px;
+  background:#eee4f8;
+  font:13px 'DM Mono';
+}
+
+/* BOTTOM LEGEND */
+
+.legend{
+  position:absolute;
+  bottom:13px;
+  left:16px;
+  display:flex;
+  gap:16px;
+  font:10px 'DM Mono';
+  color:var(--muted);
+  z-index:20;
+}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:9px;height:9px;border-radius:3px;display:inline-block}
+
+/* SIDE PANEL */
+
+.side{display:flex;flex-direction:column;gap:13px}
+.explanation,.learning{
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:12px;
+  padding:19px;
+  box-shadow:0 4px 10px #30241908;
+}
+.explanation{
+  min-height:500px;
+  display:flex;
+  flex-direction:column;
+}
+.step-meta{
+  display:flex;
+  justify-content:space-between;
+  font:10px 'DM Mono';
+  color:var(--muted);
+}
+.step-type{
+  border:1px solid #d5c5aa;
+  background:#f5e9d5;
+  border-radius:20px;
+  padding:5px 9px;
+}
+h2{
+  font-size:22px;
+  line-height:1.25;
+  margin:20px 0 13px;
+}
+.description{
+  color:#595664;
+  font-size:13px;
+  line-height:1.9;
+  white-space:pre-line;
+}
+.key-idea{
+  padding:14px;
+  margin-top:16px;
+  background:#ebe3f5;
+  border:1px solid #d1c2e4;
+  border-radius:10px;
+  font-size:12px;
+  line-height:1.75;
+  color:#4c4263;
+}
+.key-idea strong{
+  display:block;
+  font:10px 'DM Mono';
+  margin-bottom:6px;
+}
+.nav{
+  display:flex;
+  gap:9px;
+  margin-top:auto;
+  padding-top:22px;
+}
+.nav button{flex:1}
+.nav button:disabled{opacity:.35;cursor:not-allowed}
+.next{
+  background:#d4e7b9;
+  box-shadow:0 3px 0 #91ad71;
+  font-weight:700;
+}
+.learning h3{
+  font:11px 'DM Mono';
+  margin:0 0 15px;
+}
+.learn-item{
+  display:flex;
+  gap:9px;
+  align-items:center;
+  margin:12px 0;
+  color:#625d69;
+  font-size:12px;
+}
+.learn-item input{accent-color:#84a66a}
+
+/* TIMELINE */
+
+.timeline{
+  margin-top:13px;
+  padding:17px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--surface);
+}
+.timeline-head{
+  display:flex;
+  justify-content:space-between;
+  font:11px 'DM Mono';
+  margin-bottom:18px;
+}
+.timeline-items{
+  display:flex;
+  justify-content:space-between;
+  position:relative;
+}
+.timeline-items::before{
+  content:"";
+  position:absolute;
+  height:2px;
+  background:#d4c8b8;
+  left:4%;
+  right:4%;
+  top:15px;
+}
+.timeline-step{
+  width:10%;
+  position:relative;
+  z-index:2;
+  text-align:center;
+  cursor:pointer;
+}
+.timeline-circle{
+  display:grid;
+  place-items:center;
+  width:30px;
+  height:30px;
+  margin:auto;
+  border:1px solid #89828b;
+  background:#fbf7ef;
+  border-radius:50%;
+  font:10px 'DM Mono';
+  transition:.25s;
+}
+.timeline-step.active .timeline-circle,
+.timeline-step.done .timeline-circle{
+  background:#d0e7b8;
+  border:2px solid #8cab70;
+  transform:scale(1.1);
+}
+.timeline-name{
+  margin-top:9px;
+  font:9px 'DM Mono';
+  color:var(--muted);
+}
+.timeline-step.active .timeline-name{
+  color:var(--ink);
+  font-weight:700;
+}
+
+/* ANIMATION UTILITIES */
+
+@keyframes float{
+  0%,100%{transform:translateY(0)}
+  50%{transform:translateY(-7px)}
+}
+@keyframes pulse{
+  0%,100%{box-shadow:0 0 0 0 #b18bc955}
+  50%{box-shadow:0 0 0 10px #b18bc900}
+}
+@keyframes pop{
+  0%{transform:scale(.7);opacity:0}
+  75%{transform:scale(1.07);opacity:1}
+  100%{transform:scale(1);opacity:1}
+}
+.paused *{animation-play-state:paused!important}
+
+@media(max-width:1050px){
+  .main{grid-template-columns:1fr}
+  .explanation{min-height:350px}
+}
+@media(max-width:650px){
+  body{padding:4px}
+  .app{padding:10px}
+  .header{align-items:flex-start;flex-direction:column}
+  h1{font-size:24px}
+  .stage{height:640px}
+  .status{left:8px;top:10px;gap:4px}
+  .status-item{min-width:65px;padding:6px}
+  .status-item small{font-size:7px}
+  .status-item b{font-size:9px}
+  .stage-controls{top:55px;right:8px}
+  .world{top:85px}
+  .laptop{left:0;top:27%;width:190px}
+  .address{left:49%;top:13%;width:49%}
+  .address-part{font-size:17px;padding:9px 1px}
+  .address-cuboid{padding:12px 5px;gap:2px}
+  .dot{font-size:15px}
+  .connection{left:26%;top:32%;width:26%}
+  .octet-container{top:59%;gap:6px;width:98%}
+  .octet{flex:1}
+  .cube{height:65px;font-size:20px}
+  .cube::after{height:48px;width:7px;right:-8px}
+  .octet-label{font-size:9px;margin-top:12px}
+  .octet-label small{font-size:8px}
+  .binary-container{width:98%;gap:11px}
+  .binary-group{gap:3px}
+  .binary-title{width:58px;font-size:8px}
+  .bits{gap:2px}
+  .bit{width:21px;height:33px;font-size:10px}
+  .binary-value{width:20px;font-size:8px}
+  .total-number{font-size:55px}
+  .equation-card{padding:12px 14px}
+  .equation-card b{font-size:18px}
+  .final-octet{min-width:0;padding:15px 8px;font-size:22px;flex:1}
+  .final-dot{font-size:18px}
+  .legend{font-size:8px;gap:8px}
+  .timeline-step{width:12%}
+  .timeline-name{font-size:7px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
+</style>
+</head>
+
+<body>
+<div class="app">
+
+<header class="header">
+  <div>
+    <div class="eyebrow">03. COMPUTER NETWORKS / CHAPTER 01</div>
+    <h1>Understanding IP Address Structure</h1>
+    <div class="subtitle">From a device to four octets, binary representation and 32 bits.</div>
+  </div>
+  <div class="header-tags">
+    <span class="tag">◷ 12 MIN</span>
+    <span class="tag">▥ BEGINNER</span>
+    <span class="tag">☷ 9 STEPS</span>
+  </div>
+</header>
+
+<div class="main">
+<main class="left">
+
+<section class="stage" id="stage">
+
+  <div class="status">
+    <div class="status-item"><small>PROTOCOL</small><b>IPv4</b></div>
+    <div class="status-item"><small>OCTETS</small><b>4</b></div>
+    <div class="status-item"><small>TOTAL SIZE</small><b>32 bits</b></div>
+  </div>
+
+  <div class="stage-controls">
+    <button class="control" onclick="replay()">↻ Replay</button>
+    <button class="control" id="pauseBtn" onclick="togglePause()">Ⅱ Pause</button>
+  </div>
+
+  <div class="world">
+
+    <!-- LAPTOP -->
+    <div class="obj laptop on" id="laptop">
+      <svg viewBox="0 0 320 230">
+        <defs>
+          <linearGradient id="screen" x1="0" y1="0" x2="1" y2="1">
+            <stop stop-color="#4b75ac"/>
+            <stop offset="1" stop-color="#172c4e"/>
+          </linearGradient>
+          <linearGradient id="base" x1="0" y1="0" x2="1" y2="1">
+            <stop stop-color="#eaf3ff"/>
+            <stop offset="1" stop-color="#89add9"/>
+          </linearGradient>
+        </defs>
+        <path d="M75 17Q75 10 83 8L245 0Q254 0 256 8L269 119L91 147Z"
+          fill="#303647" stroke="#253044" stroke-width="5"/>
+        <path d="M83 17L247 9L259 112L94 137Z"
+          fill="url(#screen)" stroke="#7897c1" stroke-width="2"/>
+        <circle cx="174" cy="69" r="42" fill="#36bdf8" opacity=".08"/>
+        <g stroke="#6be5ff" fill="none" stroke-width="3">
+          <circle cx="174" cy="69" r="31"/>
+          <ellipse cx="174" cy="69" rx="13" ry="31"/>
+          <path d="M144 69H204M149 50Q174 63 199 50M149 88Q174 75 199 88"/>
+        </g>
+        <circle cx="174" cy="69" r="3" fill="white"/>
+        <path d="M91 147L269 119L302 161Q306 167 297 171L132 205Q122 207 115 200L63 160Z"
+          fill="url(#base)" stroke="#5579a7" stroke-width="2"/>
+        <path d="M105 148L262 124L288 158L131 187Z"
+          fill="#bfd4ed" stroke="#718daf"/>
+        <g stroke="#5b7699" stroke-width=".8">
+          <path d="M111 153L260 130M118 162L267 139M125 171L274 148M132 180L281 157"/>
+          <path d="M132 146L148 180M155 143L171 177M178 139L194 173M201 136L217 169M224 132L240 165M247 129L263 161"/>
+        </g>
+        <path d="M172 174L222 166L240 173L190 183Z" fill="#90add0" stroke="#647f9f"/>
+        <path d="M63 160L115 200Q123 207 132 205L297 171L299 181L132 218Q120 221 110 212L50 169Z"
+          fill="#86a8d1" stroke="#5579a7" stroke-width="2"/>
+      </svg>
+      <div class="laptop-caption">
+        <b>Computer / Device</b>
+        <small>NETWORK ENDPOINT</small>
+      </div>
+    </div>
+
+    <!-- ARROW FROM DEVICE TO IP -->
+    <div class="connection" id="connection">
+      <svg viewBox="0 0 300 150">
+        <defs>
+          <marker id="arrow" markerWidth="10" markerHeight="10"
+            refX="8" refY="4" orient="auto">
+            <path d="M0 0L8 4L0 8Z" fill="#292638"/>
+          </marker>
+        </defs>
+        <path d="M4 132Q110 12 286 40" marker-end="url(#arrow)"/>
+        <circle class="moving-dot" r="6">
+          <animateMotion dur="2s" repeatCount="indefinite"
+            path="M4 132Q110 12 286 40"/>
+        </circle>
+      </svg>
+    </div>
+
+    <!-- IPV4 ADDRESS -->
+    <div class="obj address" id="address">
+      <div class="address-heading">◈ IPv4 ADDRESS</div>
+      <div class="address-cuboid">
+        <div class="address-part p1" id="ap1">192</div>
+        <span class="dot">.</span>
+        <div class="address-part p2" id="ap2">168</div>
+        <span class="dot">.</span>
+        <div class="address-part p3" id="ap3">14</div>
+        <span class="dot">.</span>
+        <div class="address-part p4" id="ap4">1</div>
+      </div>
+    </div>
+
+    <!-- FOUR OCTETS -->
+    <div class="octet-container" id="octets">
+      <div class="octet" id="octet1">
+        <div class="cube">192</div>
+        <div class="octet-label">First Octet<small>0 – 255</small></div>
+      </div>
+      <div class="octet" id="octet2">
+        <div class="cube">168</div>
+        <div class="octet-label">Second Octet<small>0 – 255</small></div>
+      </div>
+      <div class="octet" id="octet3">
+        <div class="cube">14</div>
+        <div class="octet-label">Third Octet<small>0 – 255</small></div>
+      </div>
+      <div class="octet" id="octet4">
+        <div class="cube">1</div>
+        <div class="octet-label">Fourth Octet<small>0 – 255</small></div>
+      </div>
+    </div>
+
+    <!-- BINARY GROUPS -->
+    <div class="binary-container" id="binary">
+      <div class="binary-group" id="binary1">
+        <div class="binary-title">OCTET 01</div>
+        <div class="bits" data-bits="11000000"></div>
+        <div class="binary-value">192</div>
+      </div>
+      <div class="binary-group" id="binary2">
+        <div class="binary-title">OCTET 02</div>
+        <div class="bits" data-bits="10101000"></div>
+        <div class="binary-value">168</div>
+      </div>
+      <div class="binary-group" id="binary3">
+        <div class="binary-title">OCTET 03</div>
+        <div class="bits" data-bits="00001110"></div>
+        <div class="binary-value">14</div>
+      </div>
+      <div class="binary-group" id="binary4">
+        <div class="binary-title">OCTET 04</div>
+        <div class="bits" data-bits="00000001"></div>
+        <div class="binary-value">1</div>
+      </div>
+    </div>
+
+    <!-- 32 BIT TOTAL -->
+    <div class="total" id="total">
+      <div class="total-number">32</div>
+      <div class="total-caption">BITS IN ONE IPv4 ADDRESS</div>
+      <div class="total-equation">
+        <div class="equation-card">
+          <b>4</b><small>OCTETS</small>
+        </div>
+        <div class="equation-sign">×</div>
+        <div class="equation-card">
+          <b>8</b><small>BITS PER OCTET</small>
+        </div>
+        <div class="equation-sign">=</div>
+        <div class="equation-card">
+          <b>32</b><small>TOTAL BITS</small>
+        </div>
+      </div>
+    </div>
+
+    <!-- FINAL COMPLETE STRUCTURE -->
+    <div class="final-scene" id="final">
+      <div class="final-title">COMPLETE IPv4 ADDRESS STRUCTURE</div>
+      <div class="final-address">
+        <div class="final-octet">192</div><span class="final-dot">.</span>
+        <div class="final-octet">168</div><span class="final-dot">.</span>
+        <div class="final-octet">14</div><span class="final-dot">.</span>
+        <div class="final-octet">1</div>
+      </div>
+      <div class="final-equation">4 OCTETS × 8 BITS = 32 BITS = 4 BYTES</div>
+    </div>
+
+  </div>
+
+  <div class="legend">
+    <span><i style="background:#a9c9ef"></i> First octet</span>
+    <span><i style="background:#d9c4ef"></i> Second octet</span>
+    <span><i style="background:#cce5b9"></i> Third octet</span>
+    <span><i style="background:#f7d4ad"></i> Fourth octet</span>
+  </div>
+</section>
+
+<!-- TIMELINE -->
+<section class="timeline">
+  <div class="timeline-head">
+    <b>IN THIS LESSON</b>
+    <span id="progress">STEP 1 OF 9</span>
+  </div>
+  <div class="timeline-items" id="timeline">
+    <div class="timeline-step active" data-step="0">
+      <div class="timeline-circle">1</div>
+      <div class="timeline-name">Device</div>
+    </div>
+    <div class="timeline-step" data-step="1">
+      <div class="timeline-circle">2</div>
+      <div class="timeline-name">IPv4</div>
+    </div>
+    <div class="timeline-step" data-step="2">
+      <div class="timeline-circle">3</div>
+      <div class="timeline-name">Notation</div>
+    </div>
+    <div class="timeline-step" data-step="3">
+      <div class="timeline-circle">4</div>
+      <div class="timeline-name">Octets</div>
+    </div>
+    <div class="timeline-step" data-step="4">
+      <div class="timeline-circle">5</div>
+      <div class="timeline-name">First</div>
+    </div>
+    <div class="timeline-step" data-step="5">
+      <div class="timeline-circle">6</div>
+      <div class="timeline-name">Others</div>
+    </div>
+    <div class="timeline-step" data-step="6">
+      <div class="timeline-circle">7</div>
+      <div class="timeline-name">Binary</div>
+    </div>
+    <div class="timeline-step" data-step="7">
+      <div class="timeline-circle">8</div>
+      <div class="timeline-name">32 bits</div>
+    </div>
+    <div class="timeline-step" data-step="8">
+      <div class="timeline-circle">9</div>
+      <div class="timeline-name">Recap</div>
+    </div>
+  </div>
+</section>
+</main>
+
+<!-- EXPLANATION -->
+<aside class="side">
+  <section class="explanation">
+    <div class="step-meta">
+      <span id="stepNumber">STEP 1 / 9</span>
+      <span class="step-type" id="stepType">INTRODUCTION</span>
+    </div>
+
+    <h2 id="stepTitle">Every device needs an identity</h2>
+
+    <div class="description" id="stepDescription">
+      Imagine a computer connected to a network.
+
+      How can another computer identify it and communicate with it?
+
+      This is where IP addresses come into the picture.
+    </div>
+
+    <div class="key-idea" id="keyIdea">
+      <strong>✧ KEY IDEA</strong>
+      An IP address is a numerical identifier used for communication across networks.
+    </div>
+
+    <div class="nav">
+      <button class="control" id="backBtn" onclick="previous()" disabled>← Back</button>
+      <button class="control next" id="nextBtn" onclick="next()">Next: IPv4 →</button>
+    </div>
+  </section>
+
+  <section class="learning">
+    <h3>YOU'LL LEARN</h3>
+    <label class="learn-item"><input type="checkbox" id="learn1"> What is an IP address?</label>
+    <label class="learn-item"><input type="checkbox" id="learn2"> Understanding IPv4</label>
+    <label class="learn-item"><input type="checkbox" id="learn3"> Dotted Quad Notation</label>
+    <label class="learn-item"><input type="checkbox" id="learn4"> Understanding octets</label>
+    <label class="learn-item"><input type="checkbox" id="learn5"> Decimal to binary</label>
+    <label class="learn-item"><input type="checkbox" id="learn6"> 32 bits and 4 bytes</label>
+  </section>
+</aside>
+</div>
+</div>
+
+<script>
+/* ==========================================
+   LESSON DATA
+========================================== */
+
+const lessons = [
+{
+  type:"INTRODUCTION",
+  title:"Every device needs an identity",
+  description:
+`Imagine a computer connected to a network.
+
+How can another computer identify it and communicate with it?
+
+This is where IP addresses come into the picture.
+
+Let's understand how an IP address works and how its structure is organized.`,
+  idea:"An IP address is a numerical identifier used to identify a device on a network.",
+  next:"Next: IPv4 →"
+},
+{
+  type:"IP ADDRESS",
+  title:"What is an IP Address?",
+  description:
+`IP stands for Internet Protocol.
+
+It is one of the fundamental protocols used for communication across computer networks and the Internet.
+
+An IP address is used to identify a device or network interface so that data can be delivered to the correct destination.`,
+  idea:"IP = Internet Protocol. An IP address helps devices communicate across networks.",
+  next:"Next: Dotted Quad →"
+},
+{
+  type:"IPV4",
+  title:"Understanding IPv4",
+  description:
+`IPv4 stands for Internet Protocol version 4.
+
+Look at the address shown in the scene:
+
+192.168.14.1
+
+Notice that it contains four numerical values separated by dots.
+
+This particular format is called Dotted Quad Notation.`,
+  idea:"An IPv4 address is represented using four decimal numbers separated by three dots.",
+  next:"Separate the octets →"
+},
+{
+  type:"STRUCTURE",
+  title:"Four parts of one address",
+  description:
+`The IPv4 address is made up of four individual sections.
+
+Each section is called an Octet.
+
+Look carefully as the complete address separates into four individual blocks.
+
+Each block represents one octet of the same IP address.`,
+  idea:"One IPv4 address contains exactly four octets.",
+  next:"Highlight First Octet →"
+},
+{
+  type:"OCTET 01",
+  title:"The First Octet — 192",
+  description:
+`The first value is 192.
+
+It is known as the First Octet because it occupies the first position in the IPv4 address.
+
+An octet can have a value ranging from 0 to 255.
+
+The other three octets follow the same rule.`,
+  idea:"192 = First Octet. Its valid decimal range is 0–255.",
+  next:"Explore remaining octets →"
+},
+{
+  type:"OCTETS 02–04",
+  title:"The remaining three octets",
+  description:
+`The next three values are:
+
+168 — Second Octet
+14 — Third Octet
+1 — Fourth Octet
+
+Together, the four values form one complete IPv4 address.
+
+The position of each octet matters when understanding network addressing.`,
+  idea:"192.168.14.1 contains four octets: 192, 168, 14 and 1.",
+  next:"Convert to Binary →"
+},
+{
+  type:"BINARY",
+  title:"Converting octets into binary",
+  description:
+`Computers work with binary values: 0 and 1.
+
+Each decimal octet can be represented using exactly eight binary digits.
+
+192 = 11000000
+168 = 10101000
+14 = 00001110
+1 = 00000001
+
+Notice that even smaller values use leading zeros to make eight bits.`,
+  idea:"Every octet uses exactly 8 binary bits, including leading zeros when necessary.",
+  next:"Calculate total bits →"
+},
+{
+  type:"ADDRESS SIZE",
+  title:"Why exactly 32 bits?",
+  description:
+`Now count the binary digits.
+
+An IPv4 address contains four octets.
+
+Each octet contains eight bits.
+
+Therefore:
+
+4 × 8 = 32 bits.
+
+And because 8 bits make 1 byte, 32 bits equal 4 bytes.`,
+  idea:"IPv4 = 4 octets × 8 bits = 32 bits = 4 bytes.",
+  next:"Complete recap →"
+},
+{
+  type:"RECAP",
+  title:"The complete IPv4 structure",
+  description:
+`Let's put everything together.
+
+An IPv4 address uses Dotted Quad Notation.
+
+It contains four octets.
+Each octet has 8 bits.
+Each octet can represent a decimal value from 0 to 255.
+
+Therefore, every IPv4 address contains 32 bits or 4 bytes.
+
+You now understand the basic structure of IPv4.`,
+  idea:"Four octets. Three dots. Eight bits per octet. Thirty-two bits in total.",
+  next:"↻ Replay lesson"
+}
+];
+
+/* ==========================================
+   DOM HELPERS
+========================================== */
+
+const $ = id => document.getElementById(id);
+
+let currentStep = 0;
+let paused = false;
+
+function setVisible(id,visible){
+  $(id).classList.toggle("on",visible);
+}
+
+/* ==========================================
+   BUILD BINARY DIGITS
+========================================== */
+
+document.querySelectorAll(".bits").forEach(group=>{
+  const value=group.dataset.bits;
+  group.innerHTML=[...value].map(bit=>
+    `<span class="bit">${bit}</span>`
+  ).join("");
+});
+
+/* ==========================================
+   RESET SCENE
+========================================== */
+
+function resetScene(){
+  const objects=[
+    "address","connection","total","final"
+  ];
+
+  objects.forEach(id=>setVisible(id,false));
+
+  for(let i=1;i<=4;i++){
+    setVisible("octet"+i,false);
+    $("octet"+i).classList.remove("focus");
+    $("ap"+i).classList.remove("active");
+    setVisible("binary"+i,false);
+  }
+
+  setVisible("laptop",true);
+}
+
+/* ==========================================
+   SCENE CONTROLLER
+========================================== */
+
+function renderScene(step){
+
+  resetScene();
+
+  // STEP 1: Laptop only
+  if(step===0){
+    return;
+  }
+
+  // STEP 2: IPv4 block appears
+  if(step>=1){
+    setVisible("address",true);
+  }
+
+  // STEP 3: Arrow connects laptop and address
+  if(step>=2){
+    setVisible("connection",true);
+  }
+
+  // STEP 4: Split address into four octets
+  if(step>=3){
+    for(let i=1;i<=4;i++){
+      setVisible("octet"+i,true);
+    }
+  }
+
+  // STEP 5: Highlight first octet
+  if(step===4){
+    $("octet1").classList.add("focus");
+    $("ap1").classList.add("active");
+  }
+
+  // STEP 6: Highlight remaining octets
+  if(step===5){
+    for(let i=2;i<=4;i++){
+      $("octet"+i).classList.add("focus");
+      $("ap"+i).classList.add("active");
+    }
+  }
+
+  // STEP 7: Binary representation
+  if(step>=6){
+    for(let i=1;i<=4;i++){
+      setVisible("binary"+i,true);
+    }
+  }
+
+  // STEP 8: Total 32 bits
+  if(step>=7){
+    setVisible("total",true);
+  }
+
+  // STEP 9: Complete final address
+  if(step>=8){
+    setVisible("final",true);
+  }
+}
+
+/* ==========================================
+   CONTENT CONTROLLER
+========================================== */
+
+function renderContent(step){
+
+  const data=lessons[step];
+
+  $("stepNumber").textContent=
+    `STEP ${step+1} / ${lessons.length}`;
+
+  $("stepType").textContent=data.type;
+  $("stepTitle").textContent=data.title;
+  $("stepDescription").textContent=data.description;
+
+  $("keyIdea").innerHTML=
+    `<strong>✧ KEY IDEA</strong>${data.idea}`;
+
+  $("progress").textContent=
+    `STEP ${step+1} OF ${lessons.length}`;
+
+  $("backBtn").disabled=step===0;
+
+  $("nextBtn").textContent=
+    step===lessons.length-1
+      ?"↻ Replay lesson"
+      :data.next;
+
+  renderTimeline(step);
+  renderChecklist(step);
+}
+
+/* ==========================================
+   TIMELINE
+========================================== */
+
+function renderTimeline(step){
+
+  document.querySelectorAll(".timeline-step").forEach((item,i)=>{
+
+    item.classList.toggle("active",i===step);
+    item.classList.toggle("done",i<step);
+
+  });
+}
+
+/* ==========================================
+   CHECKLIST
+========================================== */
+
+function renderChecklist(step){
+
+  const progress=[
+    step>=1,
+    step>=1,
+    step>=2,
+    step>=3,
+    step>=6,
+    step>=7
+  ];
+
+  progress.forEach((value,i)=>{
+    $("learn"+(i+1)).checked=value;
+  });
+}
+
+/* ==========================================
+   NAVIGATION
+========================================== */
+
+function goToStep(step){
+
+  if(step<0||step>=lessons.length)return;
+
+  currentStep=step;
+
+  renderScene(currentStep);
+  renderContent(currentStep);
+}
+
+function next(){
+
+  if(currentStep===lessons.length-1){
+    replay();
+    return;
+  }
+
+  goToStep(currentStep+1);
+}
+
+function previous(){
+  goToStep(currentStep-1);
+}
+
+function replay(){
+  paused=false;
+  $("stage").classList.remove("paused");
+  $("pauseBtn").textContent="Ⅱ Pause";
+  goToStep(0);
+}
+
+function togglePause(){
+
+  paused=!paused;
+
+  $("stage").classList.toggle("paused",paused);
+
+  $("pauseBtn").textContent=
+    paused?"▶ Resume":"Ⅱ Pause";
+}
+
+/* ==========================================
+   TIMELINE CLICK
+========================================== */
+
+document.querySelectorAll(".timeline-step").forEach(item=>{
+
+  item.addEventListener("click",()=>{
+
+    const step=Number(item.dataset.step);
+
+    goToStep(step);
+
+  });
+
+});
+
+/* ==========================================
+   KEYBOARD SHORTCUTS
+========================================== */
+
+document.addEventListener("keydown",event=>{
+
+  if(event.target.matches("input,textarea"))return;
+
+  if(event.key==="ArrowRight"||event.key===" "){
+    event.preventDefault();
+    next();
+  }
+
+  if(event.key==="ArrowLeft"){
+    previous();
+  }
+
+  if(event.key.toLowerCase()==="r"){
+    replay();
+  }
+
+  if(event.key.toLowerCase()==="p"){
+    togglePause();
+  }
+
+});
+
+/* ==========================================
+   INITIALIZATION
+========================================== */
+
+goToStep(0);
+
+</script>
+</body>
+</html>

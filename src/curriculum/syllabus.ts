@@ -16,6 +16,24 @@ export const SYLLABUS: SyllabusModule[] = [
         level: 'Beginner',
         ready: true,
       },
+      {
+        id: 'lan-gateway-switch',
+        title: 'Default Gateway, LAN (/24) & Switch',
+        summary:
+          'Connect 5 hosts (.2–.6) to Default Gateway 192.168.142.1 (/24), then separate all 6 devices and drop a Central Network Switch.',
+        minutes: 12,
+        level: 'Beginner',
+        ready: true,
+      },
+      {
+        id: 'networks-hosts-cidr',
+        title: 'Networks, Hosts, DHCP & CIDR',
+        summary:
+          'Understand Networks vs Hosts, DHCP (DORA), LAN vs WAN, Network & Host portions, CIDR slash notation (/24, /16, /0), 2^h − 2 math, and Cloud VPCs.',
+        minutes: 15,
+        level: 'Beginner',
+        ready: true,
+      },
     ],
   },
   {
@@ -54,7 +72,7 @@ export const SYLLABUS: SyllabusModule[] = [
   },
   {
     id: 'link',
-    num: '02',
+    num: '03',
     title: 'Physical & Link',
     tone: 'green',
     lessons: [
@@ -67,7 +85,7 @@ export const SYLLABUS: SyllabusModule[] = [
   },
   {
     id: 'network',
-    num: '03',
+    num: '04',
     title: 'Network',
     tone: 'violet',
     lessons: [
@@ -81,7 +99,7 @@ export const SYLLABUS: SyllabusModule[] = [
   },
   {
     id: 'routing',
-    num: '04',
+    num: '05',
     title: 'Routing',
     tone: 'orange',
     lessons: [
@@ -93,7 +111,7 @@ export const SYLLABUS: SyllabusModule[] = [
   },
   {
     id: 'transport',
-    num: '05',
+    num: '06',
     title: 'Transport',
     tone: 'blue',
     lessons: [
@@ -113,7 +131,7 @@ export const SYLLABUS: SyllabusModule[] = [
   },
   {
     id: 'application',
-    num: '06',
+    num: '07',
     title: 'Application',
     tone: 'teal',
     lessons: [
@@ -126,19 +144,19 @@ export const SYLLABUS: SyllabusModule[] = [
   },
   {
     id: 'security',
-    num: '07',
+    num: '08',
     title: 'Security',
     tone: 'rose',
     lessons: [
       { id: 'tls-handshake', title: 'TLS 1.3 Handshake', summary: 'Key exchange, forward secrecy, and 1-RTT encryption.', ready: false },
-      { id: 'pki-certs', title: 'Certificates & PKI Trust Chains', summary: 'How your browser knows shop.example is really shop.example.', ready: false },
+      { id: 'pki-certs', title: 'Certificates & PKI Trust Chains', summary: 'How your browser verifies a server’s authentic identity.', ready: false },
       { id: 'firewalls', title: 'Firewalls & Stateful Inspection', summary: 'Allowing replies while blocking unsolicited probes.', ready: false },
       { id: 'vpn-ddos', title: 'VPNs, WireGuard & DDoS Mitigation', summary: 'Encrypted tunnels and surviving volumetric floods.', ready: false },
     ],
   },
   {
     id: 'wireless',
-    num: '08',
+    num: '09',
     title: 'Wireless & Cloud',
     tone: 'olive',
     lessons: [
@@ -148,7 +166,7 @@ export const SYLLABUS: SyllabusModule[] = [
   },
   {
     id: 'realworld',
-    num: '09',
+    num: '10',
     title: 'Real-World',
     tone: 'slate',
     lessons: [
@@ -162,6 +180,8 @@ export const SYLLABUS: SyllabusModule[] = [
 /** Lazy-load each lesson module so the initial bundle stays tiny for lakhs of users */
 const LOADERS: Record<string, () => Promise<{ default: Lesson }>> = {
   'ip-address-structure': () => import('./lessons/chapter-01-ip-address'),
+  'networks-hosts-cidr': () => import('./lessons/chapter-01b-networks-cidr'),
+  'lan-gateway-switch': () => import('./lessons/chapter-02-lan-gateway'),
   'osi-7-layers': () => import('./lessons/osi-7-layers'),
   'tcp-handshake': () => import('./lessons/tcp-handshake'),
 };

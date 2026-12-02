@@ -1154,7 +1154,12 @@ export class IsoStage {
     );
 
     this.container.addEventListener('pointerdown', (e) => {
-      if ((e.target as HTMLElement)?.closest('button, .tool')) return;
+      if (
+        this.container.classList.contains('is-react-stage') ||
+        (e.target as HTMLElement)?.closest('button, .tool, #react-stage-mount')
+      ) {
+        return;
+      }
       this.dragging = true;
       this.container.classList.add('is-dragging');
       this.dragStart = { x: e.clientX, y: e.clientY, tx: this.targetTx, ty: this.targetTy };
@@ -1191,7 +1196,12 @@ export class IsoStage {
 
     // Double-click to smoothly zoom in or reset
     this.container.addEventListener('dblclick', (e) => {
-      if ((e.target as HTMLElement)?.closest('button, .tool')) return;
+      if (
+        this.container.classList.contains('is-react-stage') ||
+        (e.target as HTMLElement)?.closest('button, .tool, #react-stage-mount')
+      ) {
+        return;
+      }
       if (this.targetScale > 1.25) {
         this.resetView();
       } else {

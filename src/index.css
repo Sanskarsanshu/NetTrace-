@@ -1,0 +1,398 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "react-isokit/styles.css";
+
+@keyframes security-key-off {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes security-key-on {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Security Key specific styles */
+.fig-security-key .sk-avatar,
+.fig-security-key .sk-lock {
+  fill: none;
+  stroke: var(--ik-screen-ink);
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.fig-security-key .sk-disc {
+  --ik-top: #f7d97e;
+  --ik-front: #e7c258;
+  --ik-side: #d4ad42;
+  --ik-line: #8c6d1f;
+  --ik-detail: #b59233;
+}
+
+.fig-security-key .sk-until {
+  animation: security-key-off 1ms linear var(--sk-arrive, 700ms) forwards;
+}
+
+.fig-security-key .sk-from {
+  opacity: 0;
+  animation: security-key-on 240ms var(--ik-ease) var(--sk-arrive, 700ms) forwards;
+}
+
+/* Warm Gold DNS Resolver Unit on FirewallRack */
+.fig-dns-scene .dns-gold-unit {
+  --ik-top: #f9e3a8;
+  --ik-front: #f3d289;
+  --ik-side: #e4bc68;
+  --ik-line: #23201c;
+  --ik-detail: #9e7b2f;
+}
+
+/* Chapter 2 Default Gateway Router Chassis Styles (Matching Reference Image) */
+.fig-dns-scene .router-dark-chassis {
+  --ik-top: #3f3f46;
+  --ik-front: #18181b;
+  --ik-side: #09090b;
+  --ik-line: #09090b;
+  --ik-detail: #52525b;
+}
+
+.fig-dns-scene .router-silver-top {
+  --ik-top: #e4e4e7;
+  --ik-front: #a1a1aa;
+  --ik-side: #71717a;
+  --ik-line: #27272a;
+  --ik-detail: #71717a;
+}
+
+/* 4 IPv4 Octet Isometric Cuboid Palettes (Matching Reference Image) */
+.fig-dns-scene .octet-cuboid-0 {
+  --ik-top: #bce3ff;
+  --ik-front: #68b5f8;
+  --ik-side: #2e84d8;
+  --ik-line: #163d69;
+  --ik-detail: #1e5ea3;
+}
+
+.fig-dns-scene .octet-cuboid-1 {
+  --ik-top: #b4f0cd;
+  --ik-front: #5ec992;
+  --ik-side: #2b9a66;
+  --ik-line: #134e32;
+  --ik-detail: #1f734b;
+}
+
+.fig-dns-scene .octet-cuboid-2 {
+  --ik-top: #efe6dc;
+  --ik-front: #d4c4b4;
+  --ik-side: #b39f8c;
+  --ik-line: #4a3e34;
+  --ik-detail: #7d6b5b;
+}
+
+.fig-dns-scene .octet-cuboid-3 {
+  --ik-top: #9ed4f0;
+  --ik-front: #498ec2;
+  --ik-side: #23598c;
+  --ik-line: #112d4a;
+  --ik-detail: #1b4670;
+}
+
+/* Stage Drop & Reveal Animations */
+@keyframes descend-from-sky {
+  0% {
+    opacity: 0;
+    transform: translateY(-195px);
+  }
+  68% {
+    opacity: 1;
+    transform: translateY(7px);
+  }
+  84% {
+    transform: translateY(-3px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes landing-shadow-ring {
+  0% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  55% {
+    opacity: 0.75;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+@keyframes cuboid-drop-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-120px);
+  }
+  72% {
+    opacity: 1;
+    transform: translateY(5px);
+  }
+  88% {
+    transform: translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pill-pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.75) translateY(8px);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.04) translateY(-1px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes draw-stroke-line {
+  from {
+    stroke-dashoffset: 380;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-server-descend {
+  animation: descend-from-sky 880ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-cuboid-drop {
+  animation: cuboid-drop-in 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-pill-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pill-pop-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-draw-arrow {
+  stroke-dasharray: 380;
+  stroke-dashoffset: 380;
+  animation: draw-stroke-line 580ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+}
+
+@keyframes draw-lan-cable {
+  0% {
+    stroke-dashoffset: 720;
+    opacity: 0.35;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes break-lan-cable {
+  0% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  30% {
+    opacity: 0.9;
+  }
+  100% {
+    stroke-dashoffset: -420;
+    opacity: 0;
+  }
+}
+
+@keyframes switch-descend-smooth {
+  0% {
+    opacity: 0;
+    transform: translateY(-230px) scale(0.95);
+  }
+  66% {
+    opacity: 1;
+    transform: translateY(5px) scale(1.008);
+  }
+  84% {
+    transform: translateY(-2px) scale(0.998);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes switch-pre-shadow {
+  0% {
+    opacity: 0;
+    transform: scale(0.25);
+  }
+  100% {
+    opacity: 0.35;
+    transform: scale(0.95);
+  }
+}
+
+.animate-lan-cable-draw {
+  stroke-dasharray: 720;
+  stroke-dashoffset: 720;
+  animation: draw-lan-cable 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-lan-cable-break {
+  stroke-dasharray: 10 12;
+  animation: break-lan-cable 480ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.animate-switch-descend {
+  animation: switch-descend-smooth 1020ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes card-slide-in {
+  0% {
+    opacity: 0;
+    transform: translateX(35px) scale(0.92);
+  }
+  70% {
+    opacity: 1;
+    transform: translateX(-3px) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.animate-card-slide {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: card-slide-in 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* DNS Resolver Scene Custom Theme & Styles */
+.fig-dns-scene.ik-plate {
+  --ik-panel: #f7f2e7;
+  --ik-top: #fbf8f1;
+  --ik-front: #f1ece1;
+  --ik-side: #e5decb;
+  --ik-well: #ded6c3;
+  --ik-line: #57524a;
+  --ik-detail: #a8a093;
+  --ik-live: #1e1b18;
+  --ik-ink: #6e675b;
+  --ik-ink-hi: #1e1b18;
+  --ik-screen: #e6e8e1;
+  --ik-screen-ink: #22241f;
+  --ik-border: #dcd3c2;
+  background-color: #f7f2e7;
+  background-image:
+    linear-gradient(30deg, transparent 49.2%, #d8ccb845 49.8%, #d8ccb845 50.2%, transparent 50.8%),
+    linear-gradient(150deg, transparent 49.2%, #d8ccb845 49.8%, #d8ccb845 50.2%, transparent 50.8%);
+  background-size: 46px 26.5px;
+  box-shadow: 0 16px 40px -12px rgba(45, 36, 24, 0.12);
+}
+
+.dark .fig-dns-scene.ik-plate {
+  --ik-panel: #191816;
+  --ik-top: #2a2825;
+  --ik-front: #22201d;
+  --ik-side: #1c1a17;
+  --ik-well: #161513;
+  --ik-line: #d4cdc0;
+  --ik-detail: #6e685d;
+  --ik-live: #f5efe4;
+  --ik-ink: #9e9689;
+  --ik-ink-hi: #f5efe4;
+  --ik-screen: #1e1d21;
+  --ik-screen-ink: #f5efe4;
+  --ik-border: #33302b;
+  background-color: #191816;
+  background-image:
+    linear-gradient(30deg, transparent 49.2%, #ffffff0b 49.8%, #ffffff0b 50.2%, transparent 50.8%),
+    linear-gradient(150deg, transparent 49.2%, #ffffff0b 49.8%, #ffffff0b 50.2%, transparent 50.8%);
+}
+
+/* Warm Gold DNS Resolver Block */
+.fig-dns-scene .dns-gold-box {
+  --ik-top: #f9e3a8;
+  --ik-front: #f1cf85;
+  --ik-side: #e4bc68;
+  --ik-line: #1e1b18;
+  --ik-detail: #b28d3e;
+}
+
+.dark .fig-dns-scene .dns-gold-box {
+  --ik-top: #d9b664;
+  --ik-front: #c29e4d;
+  --ik-side: #a68336;
+  --ik-line: #f5efe4;
+  --ik-detail: #6b521a;
+}
+
+/* Laptop Lid Dark Bezel */
+.fig-dns-scene .dns-laptop-lid {
+  --ik-top: #4a4845;
+  --ik-front: #2e2c2a;
+  --ik-side: #1e1d1b;
+  --ik-line: #1a1917;
+}
+
+/* Laptop Metallic Deck */
+.fig-dns-scene .dns-laptop-deck {
+  --ik-top: #f2efe9;
+  --ik-front: #ded9cf;
+  --ik-side: #cbc5b9;
+  --ik-line: #23201c;
+  --ik-detail: #a8a195;
+}
+
+@keyframes packet-travel-out {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+body {
+  font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  background-color: #ece5d8;
+  color: #23201c;
+  margin: 0;
+}
+
+.font-mono-code {
+  font-family: 'DM Mono', ui-monospace, SFMono-Regular, monospace;
+}

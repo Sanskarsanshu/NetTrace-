@@ -714,9 +714,29 @@ code {
 
 .logo {
   flex: none;
-  width: 22px;
-  height: 22px;
-  filter: drop-shadow(1px 1.5px 0 rgba(29, 27, 24, 0.22));
+  width: 28px;
+  height: 28px;
+  filter: drop-shadow(1px 1.5px 0 rgba(29, 27, 24, 0.25));
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.brand:hover .logo {
+  transform: translateY(-1px) scale(1.06) rotate(-3deg);
+}
+
+@keyframes logoPacketPulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.18);
+  }
+}
+
+.logo-packet-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: logoPacketPulse 2.2s ease-in-out infinite;
 }
 
 .brand__name {
@@ -1468,7 +1488,7 @@ code {
 
 .stage__canvas {
   position: absolute;
-  inset: 52px 12px 28px;
+  inset: 10px 12px 28px;
   user-select: none;
   cursor: grab;
   touch-action: none;
@@ -1483,6 +1503,7 @@ code {
 }
 
 .stage__canvas.is-react-stage {
+  inset: 0;
   cursor: default;
   user-select: auto;
 }
@@ -1494,10 +1515,30 @@ code {
   overflow: hidden;
 }
 
+#react-stage-mount > .dns-diagram-root {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  box-sizing: border-box;
+}
+
 #react-stage-mount .ik-plate {
+  width: 100%;
   height: 100%;
   max-height: 100%;
   box-sizing: border-box;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 12px 16px !important;
+}
+
+/* Hide internal Plate top header caption & bottom footer so only one clean external layer remains */
+#react-stage-mount .ik-cap,
+#react-stage-mount .ik-head,
+#react-stage-mount .ik-foot,
+#react-stage-mount .ik-footer {
+  display: none !important;
 }
 
 .stage__domains {
@@ -1553,15 +1594,7 @@ code {
 }
 
 .stage__hud {
-  top: 10px;
-  left: 10px;
-  right: 190px;
-  z-index: 2;
-  pointer-events: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  position: absolute;
+  display: none !important;
 }
 
 .chip {
@@ -1626,8 +1659,8 @@ code {
 
 .stage__tools {
   top: 10px;
-  right: 10px;
-  z-index: 2;
+  right: 12px;
+  z-index: 15;
   display: flex;
   gap: 6px;
   position: absolute;
@@ -3146,6 +3179,436 @@ code {
   color: var(--ink);
 }
 
+/* ==========================================================================
+   Networks, Hosts & CIDR — 11-Card Radial Mind Map Cheatsheet
+   Maintains NetTrace Warm Paper + Crisp Ink + Pop Shadow in Light & Dark!
+   ========================================================================== */
+.cs-mm-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  position: relative;
+}
+
+.cs-mm-radial-zone {
+  position: relative;
+}
+
+.cs-mm-wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+@media (max-width: 1040px) {
+  .cs-mm-wires {
+    display: none;
+  }
+}
+
+.cs-mm-upper-grid {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  align-items: stretch;
+}
+
+.cs-mm-lower-grid {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr 1.36fr 1fr;
+  gap: 18px;
+  align-items: stretch;
+}
+
+@media (max-width: 1080px) {
+  .cs-mm-upper-grid,
+  .cs-mm-lower-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .cs-mm-upper-grid,
+  .cs-mm-lower-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Mind Map Individual Card */
+.cs-mm-card {
+  background: var(--sheet);
+  border: 2px solid var(--mm-border, var(--ink-2));
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 2px 3px 0 var(--drop-2);
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.cs-mm-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 3px 4.5px 0 var(--drop-2);
+}
+
+.cs-mm-card__head {
+  background: var(--mm-head-bg, var(--blue-soft));
+  border-bottom: 1.5px solid var(--mm-border, var(--ink-2));
+  padding: 8px 14px;
+  text-align: center;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--mm-head-ink, #14181f);
+  letter-spacing: -0.01em;
+}
+
+/* Light Mode Card Color Themes matching Reference Mind Map */
+.cs-mm-card--blue {
+  --mm-border: #2b6cb0;
+  --mm-head-bg: #c6e2fb;
+  --mm-head-ink: #102a43;
+}
+.cs-mm-card--green {
+  --mm-border: #4d9a3a;
+  --mm-head-bg: #c9ecb4;
+  --mm-head-ink: #163a14;
+}
+.cs-mm-card--purple {
+  --mm-border: #8b3d9c;
+  --mm-head-bg: #e7ccf5;
+  --mm-head-ink: #32123c;
+}
+.cs-mm-card--orange {
+  --mm-border: #d97724;
+  --mm-head-bg: #fddcb9;
+  --mm-head-ink: #432006;
+}
+.cs-mm-card--teal {
+  --mm-border: #25899c;
+  --mm-head-bg: #bcebf3;
+  --mm-head-ink: #0d363f;
+}
+.cs-mm-card--lime {
+  --mm-border: #6ba32d;
+  --mm-head-bg: #d9f2b4;
+  --mm-head-ink: #1e3509;
+}
+.cs-mm-card--rose {
+  --mm-border: #c53d68;
+  --mm-head-bg: #f9cbd8;
+  --mm-head-ink: #471023;
+}
+
+/* Dark / Retro / Night Mode Adaptation */
+:root:not([data-theme='light']) .cs-mm-card--blue {
+  --mm-border: #60a5fa;
+  --mm-head-bg: #1e3a5f;
+  --mm-head-ink: #e0f2fe;
+}
+:root:not([data-theme='light']) .cs-mm-card--green {
+  --mm-border: #4ade80;
+  --mm-head-bg: #1c4529;
+  --mm-head-ink: #dcfce7;
+}
+:root:not([data-theme='light']) .cs-mm-card--purple {
+  --mm-border: #c084fc;
+  --mm-head-bg: #3b1f4e;
+  --mm-head-ink: #f3e8ff;
+}
+:root:not([data-theme='light']) .cs-mm-card--orange {
+  --mm-border: #fb923c;
+  --mm-head-bg: #4d2a12;
+  --mm-head-ink: #ffedd5;
+}
+:root:not([data-theme='light']) .cs-mm-card--teal {
+  --mm-border: #2dd4bf;
+  --mm-head-bg: #134048;
+  --mm-head-ink: #ccfbf1;
+}
+:root:not([data-theme='light']) .cs-mm-card--lime {
+  --mm-border: #a3e635;
+  --mm-head-bg: #2c3f15;
+  --mm-head-ink: #ecfccb;
+}
+:root:not([data-theme='light']) .cs-mm-card--rose {
+  --mm-border: #fb7185;
+  --mm-head-bg: #4c1a2b;
+  --mm-head-ink: #ffe4e6;
+}
+
+.cs-mm-card__body {
+  padding: 13px 14px;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.cs-mm-card__body--col {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+}
+
+/* Central Hub Emblem (Middle of Row 2) */
+.cs-mm-hub-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+}
+
+.cs-mm-hub {
+  width: 100%;
+  background: linear-gradient(180deg, #1a2f58 0%, #111f3c 100%);
+  border: 2.2px solid var(--ink);
+  border-radius: 22px;
+  padding: 14px 18px 16px;
+  text-align: center;
+  color: #ffffff;
+  box-shadow: 3px 4px 0 var(--drop);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.cs-mm-hub__title {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.22;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.cs-mm-gold {
+  color: #fde047;
+}
+
+.cs-mm-hub__sub {
+  font-size: 12px;
+  font-style: italic;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+/* Custom Bullet & Checkmark Lists inside Mind Map Cards */
+.cs-mm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex: 1;
+}
+
+.cs-mm-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 11.8px;
+  line-height: 1.38;
+  color: var(--ink);
+}
+
+.cs-mm-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #2563eb;
+  margin-top: 4.5px;
+  flex: none;
+}
+
+.cs-mm-chk {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #43a047;
+  color: #ffffff;
+  display: inline-grid;
+  place-items: center;
+  font-size: 9.5px;
+  font-weight: 900;
+  margin-top: 1px;
+  flex: none;
+}
+
+.cs-mm-chk--orange {
+  background: #e67e22;
+}
+
+.cs-mm-chk--teal {
+  background: #1ca39e;
+}
+
+/* Highlight Badges inside Cards 4, 5, 6 */
+.cs-mm-ip-pill {
+  border-radius: 9px;
+  padding: 8px 10px;
+  text-align: center;
+  border: 1.4px solid var(--line-strong);
+  flex-shrink: 0;
+}
+
+.cs-mm-ip-pill--purple {
+  background: var(--violet-tile);
+  border-color: var(--violet-tile-line);
+}
+
+.cs-mm-ip-pill--blue {
+  background: var(--blue-soft);
+  border-color: #7fb3e6;
+}
+
+.cs-mm-ip-pill--green {
+  background: var(--green-tile);
+  border-color: var(--green-tile-line);
+}
+
+.cs-mm-ip-pill b {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.cs-mm-ip-pill small {
+  display: block;
+  font-size: 10.2px;
+  font-weight: 600;
+  color: var(--ink-2);
+  margin-top: 2px;
+}
+
+/* Card 3 (LAN & WAN) & Card 8 (VLSM & Supernetting) Split Columns */
+.cs-mm-split2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+  align-items: center;
+}
+
+.cs-mm-split2 > div:first-child {
+  border-right: 1.4px solid var(--line-strong);
+  padding-right: 10px;
+}
+
+.cs-mm-split2 > div:last-child {
+  padding-left: 2px;
+}
+
+.cs-mm-footbar {
+  border-top: 1.2px solid var(--line);
+  background: var(--surface);
+  padding: 5px 12px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--ink-2);
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+}
+
+/* Card 6 Subnetting Tree (/24 -> 4 x /26) */
+.cs-mm-tree {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+  width: 156px;
+}
+
+.cs-mm-tree-kids {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  width: 100%;
+}
+
+.cs-mm-tree-kid {
+  background: var(--blue-soft);
+  border: 1.2px solid #5a9bd5;
+  border-radius: 5px;
+  padding: 3px 2px;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+/* Card 7 Key Formulas Table */
+.cs-mm-formulas {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.4px;
+}
+
+.cs-mm-formulas tr {
+  border-bottom: 1px solid var(--line);
+}
+
+.cs-mm-formulas tr:last-child {
+  border-bottom: 0;
+}
+
+.cs-mm-formulas td {
+  padding: 4.5px 4px;
+  color: var(--ink);
+}
+
+.cs-mm-formulas td:first-child {
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.cs-mm-formulas td:last-child {
+  font-weight: 800;
+  font-family: var(--font);
+}
+
+/* Card 10 Sticky Yellow "Remember" Callout */
+.cs-mm-remember {
+  background: var(--amber-soft);
+  border: 1.5px solid #d99b26;
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  box-shadow: 1.5px 2px 0 var(--drop-2);
+}
+
+/* Bottom Pill Banner: Master the Basics -> Build Strong Networking Skills! */
+.cs-mm-master-pill {
+  margin: 2px auto 0;
+  background: linear-gradient(180deg, #1a2f58 0%, #111f3c 100%);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  padding: 9px 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 800;
+  box-shadow: 2.5px 3.5px 0 var(--drop);
+  align-self: center;
+}
+
 /* Practice Quiz */
 .quiz-grid {
   display: grid;
@@ -3581,29 +4044,836 @@ code {
 
 /* DNS Resolver Scene Custom Isometric Grid & Theme */
 .fig-dns-scene.ik-plate {
-  --ik-panel: #f7f2e7;
+  --ik-panel: var(--stage-bg, #faf3e9);
   --ik-top: #fbf8f1;
   --ik-front: #f1ece1;
   --ik-side: #e5decb;
   --ik-well: #ded6c3;
   --ik-line: #57524a;
   --ik-detail: #a8a093;
-  --ik-live: #1e1b18;
-  --ik-ink: #6e675b;
-  --ik-ink-hi: #1e1b18;
+  --ik-live: var(--ink, #1e1b18);
+  --ik-ink: var(--muted, #6e675b);
+  --ik-ink-hi: var(--ink, #1e1b18);
   --ik-screen: #e6e8e1;
   --ik-screen-ink: #22241f;
-  --ik-border: #dcd3c2;
-  background-color: #f7f2e7;
-  background-image:
-    linear-gradient(30deg, transparent 49.2%, #d8ccb845 49.8%, #d8ccb845 50.2%, transparent 50.8%),
-    linear-gradient(150deg, transparent 49.2%, #d8ccb845 49.8%, #d8ccb845 50.2%, transparent 50.8%);
-  background-size: 46px 26.5px;
-  box-shadow: 0 16px 40px -12px rgba(45, 36, 24, 0.12);
-  border-radius: 14px;
+  --ik-border: transparent;
+  background-color: var(--stage-bg, #faf3e9);
+  background-image: none;
+  box-shadow: none;
+  border-radius: 0;
+  border: 0;
   overflow: hidden;
+  transition: background-color 0.25s ease;
+}
+
+/* Dark / Night Mode adaptation for the React Isometric Stage Plate */
+:root:not([data-theme='light']) .fig-dns-scene.ik-plate {
+  --ik-panel: var(--stage-bg);
+  --ik-live: var(--ink);
+  --ik-ink: var(--muted);
+  --ik-ink-hi: var(--ink);
+  --ik-border: transparent;
+  background-color: var(--stage-bg);
+  box-shadow: none;
+}
+
+/* Chapter 2 Default Gateway Router & Switch Chassis Styles */
+.fig-dns-scene .router-dark-chassis {
+  --ik-top: #3f3f46;
+  --ik-front: #18181b;
+  --ik-side: #09090b;
+  --ik-line: #09090b;
+  --ik-detail: #52525b;
+}
+
+.fig-dns-scene .router-silver-top {
+  --ik-top: #e4e4e7;
+  --ik-front: #a1a1aa;
+  --ik-side: #71717a;
+  --ik-line: #27272a;
+  --ik-detail: #71717a;
+}
+
+@keyframes draw-lan-cable {
+  0% {
+    stroke-dashoffset: 720;
+    opacity: 0.35;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes break-lan-cable {
+  0% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  30% {
+    opacity: 0.9;
+  }
+  100% {
+    stroke-dashoffset: -420;
+    opacity: 0;
+  }
+}
+
+@keyframes switch-descend-smooth {
+  0% {
+    opacity: 0;
+    transform: translateY(-230px) scale(0.95);
+  }
+  66% {
+    opacity: 1;
+    transform: translateY(5px) scale(1.008);
+  }
+  84% {
+    transform: translateY(-2px) scale(0.998);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes switch-pre-shadow {
+  0% {
+    opacity: 0;
+    transform: scale(0.25);
+  }
+  100% {
+    opacity: 0.35;
+    transform: scale(0.95);
+  }
+}
+
+.animate-lan-cable-draw {
+  stroke-dasharray: 720;
+  stroke-dashoffset: 720;
+  animation: draw-lan-cable 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-lan-cable-break {
+  stroke-dasharray: 10 12;
+  animation: break-lan-cable 480ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.animate-switch-descend {
+  animation: switch-descend-smooth 1020ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes lan-boundary-draw {
+  0% {
+    stroke-dashoffset: 1000;
+    opacity: 0.35;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes lan-zone-fade {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes lan-ring-pulse-once {
+  0% {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  45% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.045);
+  }
+}
+
+@keyframes lan-inner-dash-spin {
+  from {
+    stroke-dashoffset: 120;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-lan-boundary-draw {
+  stroke-dasharray: 1000;
+  stroke-dashoffset: 1000;
+  animation: lan-boundary-draw 1050ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-lan-zone-fade {
+  animation: lan-zone-fade 780ms ease-out 260ms both;
+}
+
+.animate-lan-ring-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lan-ring-pulse-once 1150ms cubic-bezier(0.16, 1, 0.3, 1) 680ms both;
+}
+
+.animate-lan-inner-dash {
+  animation:
+    lan-zone-fade 650ms ease-out 450ms both,
+    lan-inner-dash-spin 4.5s linear infinite;
+}
+
+@keyframes wan-lan2-appear {
+  0% {
+    opacity: 0;
+    transform: translateY(28px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes wan-cloud-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(36px) scale(0.84);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes wan-cloud-float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes wan-dotted-flow {
+  from {
+    stroke-dashoffset: 66;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-wan-lan2-enter {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wan-lan2-appear 760ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+}
+
+/* Keep already-landed Left LAN hardware & boundary grounded in later stages */
+.lan-cluster-settled .animate-server-descend,
+.lan-cluster-settled .animate-switch-descend {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+.lan-boundary-settled .animate-lan-boundary-draw {
+  animation: none !important;
+  stroke-dashoffset: 0 !important;
+  opacity: 1 !important;
+}
+
+.lan-boundary-settled .animate-lan-zone-fade,
+.lan-boundary-settled .animate-pill-pop {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+.lan-boundary-settled .animate-lan-ring-pulse {
+  animation: none !important;
+  opacity: 0 !important;
+}
+
+.lan-boundary-settled .animate-lan-inner-dash {
+  animation: lan-inner-dash-spin 4.5s linear infinite !important;
+  opacity: 1 !important;
+}
+
+.animate-wan-cloud-enter {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wan-cloud-pop 720ms cubic-bezier(0.22, 1, 0.36, 1) 1560ms both;
+}
+
+.animate-wan-cloud-bob {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wan-cloud-float 4.2s ease-in-out infinite;
+}
+
+.animate-wan-dotted-link {
+  animation: wan-dotted-flow 2.2s linear infinite;
 }
 
 .font-mono-code {
-  font-family: 'DM Mono', ui-monospace, SFMono-Regular, monospace;
+  font-family: 'DM Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+/* ==========================================================================
+   Chapter 1 — IPv4 <-> 32-Bit Binary Converter Widget (Bottom-Right Corner)
+   Works seamlessly without Tailwind CSS inside NetTrace-V2!
+   ========================================================================== */
+.dns-diagram-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dns-diagram-root > .ik-plate > svg {
+  cursor: grab;
+  touch-action: none;
+}
+
+.dns-diagram-root.is-dragging,
+.dns-diagram-root.is-dragging > .ik-plate > svg,
+.dns-diagram-root.is-dragging * {
+  cursor: grabbing !important;
+}
+
+.ipv4-conv-card {
+  position: absolute;
+  bottom: 16px;
+  right: 16px;
+  z-index: 25;
+  width: 396px;
+  max-width: calc(100% - 32px);
+  border-radius: 12px;
+  border: 2px solid #1e1b18;
+  background-color: #f4ead5;
+  padding: 10px;
+  box-shadow: 3px 3px 0 rgba(30, 27, 24, 0.18);
+  box-sizing: border-box;
+  font-family: 'DM Mono', 'JetBrains Mono', ui-monospace, monospace;
+  color: #1e1b18;
+}
+
+.ipv4-conv-collapsed {
+  position: absolute;
+  bottom: 16px;
+  right: 16px;
+  z-index: 25;
+  cursor: pointer;
+  border-radius: 11px;
+  border: 2px solid #1e1b18;
+  background-color: #f4ead5;
+  padding: 6px 12px;
+  box-shadow: 2px 2px 0 rgba(30, 27, 24, 0.18);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'DM Mono', 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #1e1b18;
+  transition: background-color 0.15s, transform 0.1s;
+}
+
+.ipv4-conv-collapsed:hover {
+  background-color: #eae0cb;
+}
+
+.ipv4-conv-collapsed-pill {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background-color: #f28b82;
+  border: 1px solid #1e1b18;
+  font-size: 10px;
+  font-weight: 800;
+  color: #1e1b18;
+}
+
+.ipv4-conv-top {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.ipv4-conv-badge {
+  width: 46px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1.5px solid #1e1b18;
+  background-color: #f28b82;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  box-shadow: 0 1.5px 0 #1e1b18;
+  user-select: none;
+  cursor: pointer;
+  transition: background-color 0.15s, transform 0.1s;
+}
+
+.ipv4-conv-badge:hover {
+  background-color: #ee7a70;
+}
+
+.ipv4-conv-badge:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+.ipv4-conv-badge-title {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #1e1b18;
+  line-height: 1;
+}
+
+.ipv4-conv-badge-sub {
+  font-size: 8.5px;
+  font-weight: 700;
+  color: rgba(30, 27, 24, 0.72);
+  line-height: 1;
+}
+
+.ipv4-conv-screen {
+  flex: 1;
+  min-width: 0;
+  border-radius: 8px;
+  border: 1.5px solid #1e1b18;
+  background-color: #b4cffc;
+  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  box-shadow: inset 0 1px 2px rgba(30, 27, 24, 0.12);
+}
+
+.ipv4-conv-input-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ipv4-conv-input {
+  width: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-family: 'DM Mono', 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #1e1b18;
+  padding: 0;
+  margin: 0;
+}
+
+.ipv4-conv-input::placeholder {
+  color: rgba(30, 27, 24, 0.45);
+}
+
+.ipv4-conv-clear {
+  flex-shrink: 0;
+  border-radius: 4px;
+  padding: 0 4px;
+  font-family: 'DM Mono', monospace;
+  font-size: 12px;
+  font-weight: 800;
+  color: rgba(30, 27, 24, 0.55);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  line-height: 1.1;
+}
+
+.ipv4-conv-clear:hover {
+  background-color: rgba(30, 27, 24, 0.1);
+  color: #1e1b18;
+}
+
+.ipv4-conv-output {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-top: 1px solid rgba(30, 27, 24, 0.2);
+  padding-top: 4px;
+  font-family: 'DM Mono', 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 9.6px;
+  letter-spacing: -0.015em;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.ipv4-conv-output.is-invalid {
+  color: #b91c1c;
+}
+
+.ipv4-conv-copy {
+  width: 46px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1.5px solid #1e1b18;
+  background-color: #f4978e;
+  padding: 4px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-family: 'DM Mono', 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: #1e1b18;
+  box-shadow: 0 1.5px 0 #1e1b18;
+  cursor: pointer;
+  transition: background-color 0.15s, transform 0.1s;
+}
+
+.ipv4-conv-copy:hover {
+  background-color: #ee857b;
+}
+
+.ipv4-conv-copy:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+.ipv4-conv-copy-icon {
+  display: flex;
+  width: 14px;
+  height: 14px;
+  align-items: center;
+  justify-content: center;
+}
+
+.ipv4-conv-check {
+  font-size: 12px;
+  line-height: 1;
+  font-weight: 900;
+  color: #1e1b18;
+}
+
+.ipv4-conv-actions {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.ipv4-conv-btn {
+  border-radius: 8px;
+  border: 1.5px solid #1e1b18;
+  background-color: #8fd19e;
+  padding: 6px 8px;
+  font-family: 'DM Mono', 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #1e1b18;
+  box-shadow: 0 2px 0 #1e1b18;
+  cursor: pointer;
+  text-align: center;
+  transition: background-color 0.15s, transform 0.1s;
+}
+
+.ipv4-conv-btn:hover {
+  background-color: #7ec48e;
+}
+
+.ipv4-conv-btn:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+@keyframes cidr-card-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.cidr-screen-rail {
+  position: absolute;
+  top: 52px;
+  right: 14px;
+  bottom: 12px;
+  z-index: 25;
+  width: 268px;
+  max-width: calc(100% - 28px);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 9px;
+  pointer-events: none;
+}
+
+.cidr-info-card {
+  position: relative;
+  width: 100%;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  box-sizing: border-box;
+  font-family: 'Space Grotesk', sans-serif;
+  color: #111111;
+  cursor: default;
+  animation: cidr-card-enter 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cidr-info-card__mask {
+  background-color: #fde2df;
+  border: 1.5px solid #1e1b18;
+  border-radius: 5px;
+  padding: 5px 8px;
+  text-align: center;
+  box-shadow: 2px 3px 0 rgba(30, 27, 24, 0.12);
+}
+
+.cidr-info-card__mask-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: #111111;
+  line-height: 1.25;
+}
+
+.cidr-info-card__mask-title b {
+  font-weight: 800;
+}
+
+.cidr-info-card__mask-bin {
+  margin-top: 2px;
+  font-family: 'DM Mono', 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 9.2px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #1e1b18;
+  white-space: nowrap;
+}
+
+.cidr-info-card__body {
+  background-color: #f9fdf7;
+  border: 1.5px solid #b6dca8;
+  border-radius: 7px;
+  overflow: hidden;
+  box-shadow: 2px 3px 0 rgba(30, 27, 24, 0.1);
+}
+
+.cidr-info-card__bin {
+  background-color: #dff4d5;
+  border-bottom: 1px solid #bfe0b2;
+  padding: 5px 8px;
+  text-align: center;
+}
+
+.cidr-info-card__bin-title {
+  font-size: 11.2px;
+  font-weight: 800;
+  color: #1b6e2d;
+  line-height: 1.2;
+}
+
+.cidr-info-card__bin-val {
+  margin-top: 2px;
+  font-family: 'DM Mono', 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 9.2px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #111111;
+  white-space: nowrap;
+}
+
+.cidr-info-card__stats {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 10px;
+}
+
+.cidr-info-card__stat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cidr-info-card__icon {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  display: block;
+}
+
+.cidr-info-card__stat-text {
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.cidr-info-card__stat-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #1e1b18;
+}
+
+.cidr-info-card__stat-val {
+  font-size: 12px;
+  font-weight: 800;
+  color: #111111;
+}
+
+.cidr-info-card__stat-val sup {
+  font-size: 8.5px;
+  font-weight: 800;
+}
+
+.cidr-info-card__range {
+  background-color: #dff4d5;
+  border-top: 1px solid #bfe0b2;
+  padding: 5px 8px;
+  text-align: center;
+}
+
+.cidr-info-card__range-title {
+  font-size: 10.8px;
+  font-weight: 700;
+  color: #1b6e2d;
+  line-height: 1.2;
+}
+
+.cidr-info-card__range-val {
+  margin-top: 2px;
+  font-size: 11.8px;
+  font-weight: 800;
+  color: #111111;
+  line-height: 1.2;
+}
+
+.cidr-info-card__range-sub {
+  margin-top: 1px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #2f5e2c;
+  line-height: 1.2;
+}
+
+.cidr-screen-card {
+  position: relative;
+  width: 100%;
+  pointer-events: auto;
+  padding: 8px 10px 9px;
+  border-radius: 6px;
+  border: 1.8px solid #1e1b18;
+  background-color: #f6ebd1;
+  box-shadow: 3px 4px 0 rgba(30, 27, 24, 0.16);
+  box-sizing: border-box;
+  font-family: 'Space Grotesk', sans-serif;
+  color: #111111;
+  cursor: default;
+  animation: cidr-card-enter 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cidr-screen-card__banner {
+  background: #f38b86;
+  border: 1.4px solid #1e1b18;
+  border-radius: 4px;
+  padding: 5px 8px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: #111111;
+  line-height: 1.2;
+}
+
+.cidr-screen-card__desc {
+  margin: 7px 0 8px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1e1b18;
+  line-height: 1.25;
+}
+
+.cidr-screen-card__btns {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.cidr-screen-card__btn {
+  height: 29px;
+  border-radius: 6px;
+  border: 1.2px solid #6b4745;
+  background: #f6ada9;
+  color: #111111;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.cidr-screen-card__btn:hover {
+  background: #f79994;
+  transform: translateY(-1px);
+}
+
+.cidr-screen-card__btn.is-active {
+  background: #fc7b77;
+  border: 1.6px solid #b91c1c;
+  font-weight: 800;
+  box-shadow: 0 1.5px 0 rgba(30, 27, 24, 0.25);
+}
+
+@media (max-width: 640px) {
+  .ipv4-conv-card {
+    bottom: 30px;
+    right: 8px;
+    width: calc(100% - 16px);
+    padding: 8px;
+  }
+
+  .cidr-screen-rail {
+    top: auto;
+    bottom: 10px;
+    right: 10px;
+    width: 236px;
+    gap: 6px;
+  }
+
+  .cidr-screen-card {
+    padding: 7px 8px 8px;
+  }
+
+  .cidr-info-card__mask-bin,
+  .cidr-info-card__bin-val {
+    font-size: 8.3px;
+  }
 }

@@ -1,10 +1,29 @@
 export const UI_ICONS = {
-  logo: `<svg class="logo" width="30" height="30" viewBox="0 0 32 32" fill="none">
-    <rect x="11" y="3" width="10" height="7" rx="2.5" fill="#fcdcbd" stroke="currentColor" stroke-width="2"/>
-    <rect x="3" y="21" width="10" height="7" rx="2.5" fill="#d6e5f6" stroke="currentColor" stroke-width="2"/>
-    <rect x="19" y="21" width="10" height="7" rx="2.5" fill="#e7ddf5" stroke="currentColor" stroke-width="2"/>
-    <path d="M16 10v5M8 21v-3.5a2.5 2.5 0 0 1 2.5-2.5h11a2.5 2.5 0 0 1 2.5 2.5V21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-    <circle cx="16" cy="15" r="2.2" fill="#cfe3b2" stroke="currentColor" stroke-width="1.6"/>
+  logo: `<svg class="logo" width="28" height="28" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+    <!-- Isometric Base Shadow Plinth -->
+    <path d="M18 10L31 17.5L18 25L5 17.5L18 10Z" fill="#1d1b18" opacity="0.14" transform="translate(0, 5.5)"/>
+    <!-- Isometric Trace Rails extending from the 3D Switch/Router Cube -->
+    <path d="M25.5 11.2L31.2 7.8M10.5 22.8L4.8 26.2M25.5 22.8L31.2 26.2M10.5 11.2L4.8 7.8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+    <!-- 3D Isometric Cube — Left Front Face (IPv4 Sky Blue) -->
+    <path d="M7.2 12.6L18 18.8V28.2L7.2 22V12.6Z" fill="#93c5fd" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+    <!-- 3D Isometric Cube — Right Side Face (Resolved Emerald Mint) -->
+    <path d="M18 18.8L28.8 12.6V22L18 28.2V18.8Z" fill="#86efac" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+    <!-- 3D Isometric Cube — Top Face (DNS / Gateway Warm Gold) -->
+    <path d="M18 6.4L28.8 12.6L18 18.8L7.2 12.6L18 6.4Z" fill="#f9dfa2" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+    <!-- Isometric Cross-Switch Traces on Top Face -->
+    <path d="M13.2 12.6H22.8M18 9.7V15.5" stroke="#1d1b18" stroke-width="1.5" stroke-linecap="round"/>
+    <!-- Front Face Port LEDs -->
+    <circle cx="11.2" cy="19.2" r="1.2" fill="#1d1b18"/>
+    <circle cx="14.6" cy="21.2" r="1.2" fill="#2563eb"/>
+    <!-- Right Face Activity Louvers -->
+    <path d="M21.5 21.5L25.5 19.2M21.5 23.8L25.5 21.5" stroke="#1d1b18" stroke-width="1.3" stroke-linecap="round"/>
+    <!-- Center Gateway Hub Node on Top Face -->
+    <circle cx="18" cy="12.6" r="2.3" fill="#2563eb" stroke="#ffffff" stroke-width="1.1"/>
+    <!-- Orbiting Live Packet Trace Nodes (Red DNS Query, Green IP Reply, Blue LAN Packet) -->
+    <circle cx="31.5" cy="7.6" r="2.7" fill="#ef4444" stroke="currentColor" stroke-width="1.5"/>
+    <circle cx="4.5" cy="26.4" r="2.7" fill="#10b981" stroke="currentColor" stroke-width="1.5"/>
+    <circle class="logo-packet-pulse" cx="31.5" cy="26.4" r="2.7" fill="#3b82f6" stroke="currentColor" stroke-width="1.5"/>
+    <circle cx="4.5" cy="7.6" r="2.2" fill="#f9dfa2" stroke="currentColor" stroke-width="1.4"/>
   </svg>`,
   book: `<svg class="i" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
   practice: `<svg class="i" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>`,
@@ -37,4 +56,5 @@ export const UI_ICONS = {
   spark: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/></svg>`,
   zoomIn: `<svg class="i" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>`,
   zoomOut: `<svg class="i" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>`,
+  tools: `<svg class="i" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`,
 };
