@@ -2,7 +2,6 @@ Assets/
 Chapters/
 dist/
 node_modules/
-.git/
 .vercel/
 *.md
 ip.html
