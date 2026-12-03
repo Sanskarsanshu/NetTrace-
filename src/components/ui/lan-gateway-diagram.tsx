@@ -21,7 +21,7 @@ import {
   useInteractiveSvgCamera,
 } from "@/lib/use-interactive-svg-camera";
 
-export type LanStage = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+export type LanStage = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
 export const GATEWAY_INFO = {
   title: "Default Gateway",
@@ -890,6 +890,8 @@ const STAGE_VIEWBOXES: Record<LanStage, string> = {
   6: makeScreenViewBox(-685, 755, -315, 585, 2.05, 48),
   7: makeScreenViewBox(-765, 995, -350, 675, 2.05, 42),
   8: makeScreenViewBox(-755, 2765, -365, 815, 2.05, 52),
+  9: makeScreenViewBox(-755, 3480, -420, 860, 2.05, 48),
+  10: makeScreenViewBox(4910, 6260, 34, 392, 2.25, 18),
 };
 
 const LAN_ELLIPSE_CX = SWITCH_SHADOW_X;
@@ -898,7 +900,7 @@ const LAN_ELLIPSE_RX = 745;
 const LAN_ELLIPSE_RY = 432;
 const LAN_ELLIPSE_PATH = `M ${LAN_ELLIPSE_CX} ${LAN_ELLIPSE_CY - LAN_ELLIPSE_RY} A ${LAN_ELLIPSE_RX} ${LAN_ELLIPSE_RY} 0 1 1 ${LAN_ELLIPSE_CX} ${LAN_ELLIPSE_CY + LAN_ELLIPSE_RY} A ${LAN_ELLIPSE_RX} ${LAN_ELLIPSE_RY} 0 1 1 ${LAN_ELLIPSE_CX} ${LAN_ELLIPSE_CY - LAN_ELLIPSE_RY}`;
 
-// Stage 8 (Step 9): Second LAN Offset & Central WAN Cloud Coordinates
+// Stage 8 & 9 (Steps 9 & 10): Second LAN Offset & Central WAN Cloud Coordinates
 const RIGHT_LAN_DX = 1980;
 const RIGHT_LAN_DY = 24;
 const WAN_CLOUD_CX = 1007;
@@ -907,6 +909,101 @@ const WAN_LEFT_LINK_PATH = `M ${SWITCH_SHADOW_X + 94} ${SWITCH_SHADOW_Y + 6} L $
 const WAN_RIGHT_LINK_PATH = `M ${WAN_CLOUD_CX + 74} ${WAN_CLOUD_CY - 82} L ${WAN_CLOUD_CX + 74} ${SWITCH_SHADOW_Y + RIGHT_LAN_DY + 58} Q ${WAN_CLOUD_CX + 74} ${SWITCH_SHADOW_Y + RIGHT_LAN_DY + 6} ${WAN_CLOUD_CX + 126} ${SWITCH_SHADOW_Y + RIGHT_LAN_DY + 6} L ${SWITCH_SHADOW_X + RIGHT_LAN_DX - 102} ${SWITCH_SHADOW_Y + RIGHT_LAN_DY + 6}`;
 const WAN_FULL_PACKET_OUT_PATH = `${WAN_LEFT_LINK_PATH} L ${WAN_CLOUD_CX + 74} ${WAN_CLOUD_CY - 82} L ${WAN_CLOUD_CX + 74} ${SWITCH_SHADOW_Y + RIGHT_LAN_DY + 58} Q ${WAN_CLOUD_CX + 74} ${SWITCH_SHADOW_Y + RIGHT_LAN_DY + 6} ${WAN_CLOUD_CX + 126} ${SWITCH_SHADOW_Y + RIGHT_LAN_DY + 6} L ${SWITCH_SHADOW_X + RIGHT_LAN_DX - 102} ${SWITCH_SHADOW_Y + RIGHT_LAN_DY + 6}`;
 const WAN_FULL_PACKET_BACK_PATH = `M ${SWITCH_SHADOW_X + RIGHT_LAN_DX - 102} ${SWITCH_SHADOW_Y + RIGHT_LAN_DY + 6} L ${WAN_CLOUD_CX + 126} ${SWITCH_SHADOW_Y + RIGHT_LAN_DY + 6} Q ${WAN_CLOUD_CX + 74} ${SWITCH_SHADOW_Y + RIGHT_LAN_DY + 6} ${WAN_CLOUD_CX + 74} ${SWITCH_SHADOW_Y + RIGHT_LAN_DY + 58} L ${WAN_CLOUD_CX + 74} ${WAN_CLOUD_CY - 82} L ${WAN_CLOUD_CX - 74} ${WAN_CLOUD_CY - 82} L ${WAN_CLOUD_CX - 74} ${SWITCH_SHADOW_Y + 58} Q ${WAN_CLOUD_CX - 74} ${SWITCH_SHADOW_Y + 6} ${WAN_CLOUD_CX - 126} ${SWITCH_SHADOW_Y + 6} L ${SWITCH_SHADOW_X + 94} ${SWITCH_SHADOW_Y + 6}`;
+
+// Stage 9 (Step 10): Local Switch Traffic Path (Host-1 Laptop .2 -> Switch -> Host-2 Printer .3) & WAN Cut Point
+const LOCAL_PRINT_PATH = `M ${SW_LINK_LAPTOP1.x1} ${SW_LINK_LAPTOP1.y1} L ${SW_LINK_LAPTOP1.x0} ${SW_LINK_LAPTOP1.y0} L ${SWITCH_SHADOW_X} ${SWITCH_SHADOW_Y} L ${SW_LINK_PRINTER.x0} ${SW_LINK_PRINTER.y0} L ${SW_LINK_PRINTER.x1} ${SW_LINK_PRINTER.y1}`;
+const WAN_CUT_X = WAN_CLOUD_CX - 74;
+const WAN_CUT_Y = (SWITCH_SHADOW_Y + 58 + (WAN_CLOUD_CY - 82)) / 2;
+const WAN_LEFT_TO_CUT_PATH = `M ${SWITCH_SHADOW_X + 94} ${SWITCH_SHADOW_Y + 6} L ${WAN_CLOUD_CX - 126} ${SWITCH_SHADOW_Y + 6} Q ${WAN_CLOUD_CX - 74} ${SWITCH_SHADOW_Y + 6} ${WAN_CLOUD_CX - 74} ${SWITCH_SHADOW_Y + 58} L ${WAN_CUT_X} ${WAN_CUT_Y}`;
+
+// Stage 10 (Step 11): Cloud VPC Subnetting (10.0.0.0/16 -> 3 × /24 Tiers)
+const VPC_COS_30 = Math.cos(Math.PI / 6);
+
+function isoFromScreen(sx: number, sy: number): [number, number] {
+  const diff = sx / VPC_COS_30;
+  const sum = sy * 2;
+  return [(diff + sum) / 2, (sum - diff) / 2];
+}
+
+interface VpcTierDef {
+  id: 0 | 1 | 2;
+  short: string;
+  title: string;
+  cidr: string;
+  role: string;
+  range: string;
+  access: string;
+  sampleIp: string;
+  badge: string;
+  accent: string;
+  tint: string;
+  cx: number;
+  cy: number;
+}
+
+const VPC_TIERS: readonly VpcTierDef[] = [
+  {
+    id: 0,
+    short: "Public .1",
+    title: "Public Subnet",
+    cidr: "10.0.1.0/24",
+    role: "Edge LB / NAT",
+    range: "10.0.1.1 – .254",
+    access: "Internet ↔ LB",
+    sampleIp: "10.0.1.5",
+    badge: "LB",
+    accent: "#2563eb",
+    tint: "#dbeafe",
+    cx: 5155,
+    cy: 238,
+  },
+  {
+    id: 1,
+    short: "App .2",
+    title: "App Subnet",
+    cidr: "10.0.2.0/24",
+    role: "Private APIs",
+    range: "10.0.2.1 – .254",
+    access: "LB → App only",
+    sampleIp: "10.0.2.10",
+    badge: "APP",
+    accent: "#059669",
+    tint: "#d1fae5",
+    cx: 5455,
+    cy: 238,
+  },
+  {
+    id: 2,
+    short: "DB .3",
+    title: "DB Subnet",
+    cidr: "10.0.3.0/24",
+    role: "Isolated DB",
+    range: "10.0.3.1 – .254",
+    access: "App → DB only",
+    sampleIp: "10.0.3.20",
+    badge: "DB",
+    accent: "#d97706",
+    tint: "#fef3c7",
+    cx: 5755,
+    cy: 238,
+  },
+];
+
+const VPC_BOX_W = 58;
+const VPC_BOX_D = 58;
+
+const VPC_BOX_LAYOUT = VPC_TIERS.map((tier) => {
+  const [isoCx, isoCy] = isoFromScreen(tier.cx, tier.cy - 6);
+  return {
+    ...tier,
+    boxX: isoCx - VPC_BOX_W / 2,
+    boxY: isoCy - VPC_BOX_D / 2,
+  };
+});
+
+const VPC_FLOW_OUT_PATH = "M 4956 238 L 5155 238 L 5455 238 L 5755 238";
+const VPC_FLOW_BACK_PATH = "M 5755 238 L 5455 238 L 5155 238 L 4956 238";
+const VPC_BLOCK_ATTACK_PATH = "M 4956 238 Q 5325 352 5650 282";
 
 function parseViewBox(vb: string): [number, number, number, number] {
   const nums = vb.split(/\s+/).map(Number);
@@ -922,7 +1019,7 @@ export default function LanGatewayDiagram({
 }: LanGatewayDiagramProps) {
   // Interactive SVG camera: smooth stage transitions + mouse/touch drag-to-pan + wheel/button zoom
   const camera = useInteractiveSvgCamera(STAGE_VIEWBOXES[stage], {
-    transitionDurationMs: stage === 6 ? 1220 : stage === 8 ? 1120 : 920,
+    transitionDurationMs: stage === 6 ? 1220 : stage === 8 ? 1120 : stage === 9 ? 980 : 920,
     transitionDelayMs: stage === 6 ? 220 : 0,
   });
 
@@ -957,10 +1054,41 @@ export default function LanGatewayDiagram({
   const prevStageRef = useRef<LanStage>(stage);
 
   // Stage 8 (WAN) One-Shot Incoming Choreography States for Second LAN + WAN Bridge
-  const [lan2CableGrowT, setLan2CableGrowT] = useState(0);
-  const [lan2PacketsActive, setLan2PacketsActive] = useState(false);
-  const [wanBridgeGrowT, setWanBridgeGrowT] = useState(0);
-  const [wanPacketsActive, setWanPacketsActive] = useState(false);
+  const [lan2CableGrowT, setLan2CableGrowT] = useState(stage >= 9 ? 1 : 0);
+  const [lan2PacketsActive, setLan2PacketsActive] = useState(stage >= 9);
+  const [wanBridgeGrowT, setWanBridgeGrowT] = useState(stage >= 9 ? 1 : 0);
+  const [wanPacketsActive, setWanPacketsActive] = useState(stage >= 9);
+
+  // Stage 9 (Step 10) Interactive LAN vs WAN Offline Lab States
+  const [wanOnline, setWanOnline] = useState(true);
+  const [localProbe, setLocalProbe] = useState<{ seq: number; active: boolean }>({
+    seq: 0,
+    active: false,
+  });
+  const [wanProbe, setWanProbe] = useState<{
+    seq: number;
+    active: boolean;
+    blocked: boolean;
+    droppedAtCut: boolean;
+  }>({
+    seq: 0,
+    active: false,
+    blocked: false,
+    droppedAtCut: false,
+  });
+  const [labFeedback, setLabFeedback] = useState<{
+    kind: "idle" | "ok" | "fail";
+    text: string;
+  }>({
+    kind: "idle",
+    text: "Cut WAN, then test Print vs Ping.",
+  });
+  const probeTimersRef = useRef<number[]>([]);
+
+  // Stage 10 (Step 11) Interactive Cloud VPC (10.0.0.0/16 -> 3 × /24 Tiers) States
+  const [selectedVpcTier, setSelectedVpcTier] = useState<0 | 1 | 2>(0);
+  const [vpcFlowMode, setVpcFlowMode] = useState<"normal" | "blocked">("normal");
+  const [vpcProbeSeq, setVpcProbeSeq] = useState<number>(0);
 
   // One-way Blue Dot #1: Router -> Host-1 Laptop
   const [laptopDotT, setLaptopDotT] = useState(0);
@@ -997,6 +1125,12 @@ export default function LanGatewayDiagram({
 
   // 1B. Ultra-smooth rAF interpolation for the 6 devices' outward separation (sepProgress 0 <-> 1)
   useEffect(() => {
+    if (stage >= 9 && devicesSeparated) {
+      sepProgressRef.current = 1;
+      setSepProgress(1);
+      return;
+    }
+
     const from = sepProgressRef.current;
     const to = devicesSeparated ? 1 : 0;
     if (Math.abs(to - from) < 0.001) {
@@ -1026,13 +1160,19 @@ export default function LanGatewayDiagram({
 
     raf = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(raf);
-  }, [devicesSeparated]);
+  }, [devicesSeparated, stage]);
 
   // 1C. Smooth Radial Cable Growth from Central Switch outward to all 6 Devices (switchCableGrowT 0 -> 1)
   useEffect(() => {
     if (!switchLinksActive) {
       setSwitchCableGrowT(0);
       setSwitchPacketsActive(false);
+      return;
+    }
+
+    if (stage >= 9) {
+      setSwitchCableGrowT(1);
+      setSwitchPacketsActive(true);
       return;
     }
 
@@ -1055,18 +1195,25 @@ export default function LanGatewayDiagram({
 
     raf = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(raf);
-  }, [switchLinksActive]);
+  }, [switchLinksActive, stage]);
 
   // 2. Stage Choreography Timers & Sound Effects
   useEffect(() => {
     const timers: number[] = [];
     const rafs: number[] = [];
 
-    if (stage !== 8) {
+    if (stage < 8) {
       setLan2CableGrowT(0);
       setLan2PacketsActive(false);
       setWanBridgeGrowT(0);
       setWanPacketsActive(false);
+    }
+
+    if (stage !== 9) {
+      probeTimersRef.current.forEach((id) => window.clearTimeout(id));
+      probeTimersRef.current = [];
+      setLocalProbe((p) => ({ ...p, active: false }));
+      setWanProbe((p) => ({ ...p, active: false, droppedAtCut: false }));
     }
 
     if (stage < 6) {
@@ -1350,12 +1497,63 @@ export default function LanGatewayDiagram({
       }, 1680);
 
       timers.push(tSwitchSfx, tLan2Cables, tWanBridge);
+    } else if (stage === 9) {
+      // STAGE 9 (Step 10): Interactive LAN vs WAN Offline Lab — both LANs & WAN settle immediately!
+      setLaptopConnActive(false);
+      setPrinterConnActive(false);
+      setPcConnActive(false);
+      setLaptop2ConnActive(false);
+      setPhoneConnActive(false);
+      setCablesBreaking(false);
+      setDevicesSeparated(true);
+      sepProgressRef.current = 1;
+      setSepProgress(1);
+      setSwitchShadowVisible(true);
+      setSwitchDropped(true);
+      setSwitchLinksActive(true);
+      setSwitchCableGrowT(1);
+      setSwitchPacketsActive(true);
+      setLan2CableGrowT(1);
+      setLan2PacketsActive(true);
+      setWanBridgeGrowT(1);
+      setWanPacketsActive(true);
+
+      setWanOnline(true);
+      probeTimersRef.current.forEach((id) => window.clearTimeout(id));
+      probeTimersRef.current = [];
+      setLocalProbe((p) => ({ ...p, active: false }));
+      setWanProbe((p) => ({ ...p, active: false, droppedAtCut: false }));
+      setLabFeedback({
+        kind: "idle",
+        text: "Cut WAN, then test Print vs Ping.",
+      });
+      playSound("whoosh");
+    } else if (stage === 10) {
+      // STAGE 10 (Step 11): Cloud VPC Subnetting (10.0.0.0/16 -> 3 × /24 Tiers)
+      setLaptopConnActive(false);
+      setPrinterConnActive(false);
+      setPcConnActive(false);
+      setLaptop2ConnActive(false);
+      setPhoneConnActive(false);
+      setSwitchPacketsActive(false);
+      setLan2PacketsActive(false);
+      setWanPacketsActive(false);
+      probeTimersRef.current.forEach((id) => window.clearTimeout(id));
+      probeTimersRef.current = [];
+      setLocalProbe((p) => ({ ...p, active: false }));
+      setWanProbe((p) => ({ ...p, active: false, droppedAtCut: false }));
+
+      setSelectedVpcTier(0);
+      setVpcFlowMode("normal");
+      playSound("whoosh");
     }
 
     prevStageRef.current = stage;
     return () => {
       timers.forEach((id) => window.clearTimeout(id));
       rafs.forEach((id) => window.cancelAnimationFrame(id));
+      probeTimersRef.current.forEach((id) => window.clearTimeout(id));
+      probeTimersRef.current = [];
     };
   }, [stage]);
 
@@ -1665,6 +1863,116 @@ export default function LanGatewayDiagram({
     playSound("notify");
   };
 
+  const clearProbeTimers = () => {
+    probeTimersRef.current.forEach((id) => window.clearTimeout(id));
+    probeTimersRef.current = [];
+  };
+
+  const handleToggleWan = () => {
+    clearProbeTimers();
+    const next = !wanOnline;
+    setWanOnline(next);
+    setLocalProbe((p) => ({ ...p, active: false }));
+    setWanProbe((p) => ({ ...p, active: false, droppedAtCut: false }));
+    setLabFeedback(
+      next
+        ? {
+            kind: "ok",
+            text: "WAN online — LAN 2 reachable.",
+          }
+        : {
+            kind: "fail",
+            text: "WAN cut! LAN 1 stays alive offline.",
+          },
+    );
+    playSound("toggle");
+  };
+
+  const handleTestLocalPrint = () => {
+    clearProbeTimers();
+    setWanProbe((p) => ({ ...p, active: false, droppedAtCut: false }));
+    setLocalProbe((p) => ({ seq: p.seq + 1, active: true }));
+    playSound("process");
+
+    const tArrive = window.setTimeout(() => {
+      setArrivedAtPrinter(true);
+      setPrinterBurstKey((k) => k + 1);
+      setPrintJobStep((s) => (s % 6) + 1);
+      playSound("paper");
+      setLabFeedback({
+        kind: "ok",
+        text: wanOnline
+          ? "✓ Print OK via Switch (<1 ms)."
+          : "✓ Print OK OFFLINE via Switch!",
+      });
+    }, 880);
+
+    const tDone = window.setTimeout(() => {
+      setLocalProbe((p) => ({ ...p, active: false }));
+    }, 1350);
+
+    probeTimersRef.current.push(tArrive, tDone);
+  };
+
+  const handleTestWanPing = () => {
+    clearProbeTimers();
+    setLocalProbe((p) => ({ ...p, active: false }));
+    playSound("process");
+
+    if (wanOnline) {
+      setWanProbe((p) => ({
+        seq: p.seq + 1,
+        active: true,
+        blocked: false,
+        droppedAtCut: false,
+      }));
+      const tOk = window.setTimeout(() => {
+        playSound("success");
+        setLabFeedback({
+          kind: "ok",
+          text: "✓ WAN Ping OK → LAN 2 (42 ms).",
+        });
+      }, 1150);
+      const tDone = window.setTimeout(() => {
+        setWanProbe((p) => ({ ...p, active: false }));
+      }, 1550);
+      probeTimersRef.current.push(tOk, tDone);
+    } else {
+      setWanProbe((p) => ({
+        seq: p.seq + 1,
+        active: true,
+        blocked: true,
+        droppedAtCut: false,
+      }));
+      const tDrop = window.setTimeout(() => {
+        setWanProbe((p) => ({ ...p, droppedAtCut: true }));
+        playSound("boot");
+        setLabFeedback({
+          kind: "fail",
+          text: "✕ Unreachable — dropped at cut WAN.",
+        });
+      }, 560);
+      const tDone = window.setTimeout(() => {
+        setWanProbe((p) => ({ ...p, active: false, droppedAtCut: false }));
+      }, 1500);
+      probeTimersRef.current.push(tDrop, tDone);
+    }
+  };
+
+  // Stage 10 (Step 11: Cloud VPC Subnetting) Active Tier & Handlers
+  const activeVpcTier = VPC_TIERS[selectedVpcTier] ?? VPC_TIERS[0];
+  const handleSelectVpcTier = (idx: 0 | 1 | 2) => {
+    demo.dismiss();
+    setSelectedVpcTier(idx);
+    playSound("toggle");
+  };
+  const handleTriggerVpcFlow = (mode: "normal" | "blocked") => {
+    demo.dismiss();
+    setVpcFlowMode(mode);
+    setVpcProbeSeq((s) => s + 1);
+    playSound(mode === "normal" ? "process" : "boot");
+  };
+
   const aiming = demo.phase === "aim" || demo.phase === "press";
 
   // Current 2D coordinates of the 5 moving Blue Dots
@@ -1689,26 +1997,33 @@ export default function LanGatewayDiagram({
     const clusterPacketsActive = isReplica
       ? lan2PacketsActive
       : switchPacketsActive;
-    const isLeftSettled = !isReplica && stage >= 7;
+    const isLeftSettled = stage >= 9 || (!isReplica && stage >= 7);
+    const isOfflineLocalHighlight = stage === 9 && !isReplica && !wanOnline;
 
     return (
       <g className={isLeftSettled ? "lan-cluster-settled" : undefined}>
         {/* =================================================================
-            STAGE 7 & 8: ANIMATED LAN PERIMETER CIRCLE + "LAN" HEADER
+            STAGE 7–9: ANIMATED LAN PERIMETER CIRCLE + "LAN" HEADER
             Drawn behind the 3D hardware so devices sit crisply inside the LAN!
            ================================================================= */}
         {stage >= 7 && (
           <g
-            className={`lan-boundary-layer${!isReplica && stage === 8 ? " lan-boundary-settled" : ""}`}
+            className={`lan-boundary-layer${stage >= 9 || (!isReplica && stage === 8) ? " lan-boundary-settled" : ""}`}
             pointerEvents="none"
           >
-            {/* 1. Soft Sky-Blue Ambient LAN Floor Zone */}
+            {/* 1. Soft Ambient LAN Floor Zone */}
             <ellipse
               cx={LAN_ELLIPSE_CX}
               cy={LAN_ELLIPSE_CY}
               rx={LAN_ELLIPSE_RX}
               ry={LAN_ELLIPSE_RY}
-              fill="rgba(59, 130, 246, 0.045)"
+              fill={
+                isOfflineLocalHighlight
+                  ? "rgba(16, 185, 129, 0.075)"
+                  : stage === 9 && !isReplica
+                    ? "rgba(16, 185, 129, 0.045)"
+                    : "rgba(59, 130, 246, 0.045)"
+              }
               className="animate-lan-zone-fade"
               style={isReplica ? { animationDelay: "1450ms" } : undefined}
             />
@@ -1720,7 +2035,7 @@ export default function LanGatewayDiagram({
               rx={LAN_ELLIPSE_RX}
               ry={LAN_ELLIPSE_RY}
               fill="none"
-              stroke="#60a5fa"
+              stroke={isOfflineLocalHighlight ? "#10b981" : "#60a5fa"}
               strokeWidth={3.2}
               className="animate-lan-ring-pulse"
               style={isReplica ? { animationDelay: "1920ms" } : undefined}
@@ -1733,8 +2048,8 @@ export default function LanGatewayDiagram({
               rx={LAN_ELLIPSE_RX - 12}
               ry={LAN_ELLIPSE_RY - 7}
               fill="none"
-              stroke="#3b82f6"
-              strokeOpacity={0.38}
+              stroke={stage === 9 && !isReplica ? "#10b981" : "#3b82f6"}
+              strokeOpacity={isOfflineLocalHighlight ? 0.56 : 0.38}
               strokeWidth={1.6}
               strokeDasharray="10 10"
               className="animate-lan-inner-dash"
@@ -1748,23 +2063,36 @@ export default function LanGatewayDiagram({
               d={LAN_ELLIPSE_PATH}
               pathLength={1000}
               fill="none"
-              stroke="var(--ink, #1e1b18)"
-              strokeWidth={2.5}
+              stroke={
+                isOfflineLocalHighlight
+                  ? "#059669"
+                  : stage === 9 && !isReplica
+                    ? "#0d9488"
+                    : "var(--ink, #1e1b18)"
+              }
+              strokeWidth={isOfflineLocalHighlight ? 3.2 : 2.5}
               strokeLinecap="round"
               className="animate-lan-boundary-draw"
               style={isReplica ? { animationDelay: "1360ms" } : undefined}
             />
 
-            {/* 5. Dual Orbiting Blue Signal Beacons riding around the LAN Boundary */}
+            {/* 5. Dual Orbiting Signal Beacons riding around the LAN Boundary */}
             <g
               className="animate-lan-zone-fade"
               style={isReplica ? { animationDelay: "1600ms" } : undefined}
             >
               <g>
-                <circle r={9.5} fill="rgba(59, 130, 246, 0.28)" />
+                <circle
+                  r={9.5}
+                  fill={
+                    stage === 9 && !isReplica
+                      ? "rgba(16, 185, 129, 0.28)"
+                      : "rgba(59, 130, 246, 0.28)"
+                  }
+                />
                 <circle
                   r={4.8}
-                  fill="#3b82f6"
+                  fill={stage === 9 && !isReplica ? "#10b981" : "#3b82f6"}
                   stroke="#ffffff"
                   strokeWidth={1.5}
                 />
@@ -1775,10 +2103,17 @@ export default function LanGatewayDiagram({
                 />
               </g>
               <g>
-                <circle r={9.5} fill="rgba(59, 130, 246, 0.28)" />
+                <circle
+                  r={9.5}
+                  fill={
+                    stage === 9 && !isReplica
+                      ? "rgba(16, 185, 129, 0.28)"
+                      : "rgba(59, 130, 246, 0.28)"
+                  }
+                />
                 <circle
                   r={4.8}
-                  fill="#3b82f6"
+                  fill={stage === 9 && !isReplica ? "#10b981" : "#3b82f6"}
                   stroke="#ffffff"
                   strokeWidth={1.5}
                 />
@@ -1791,7 +2126,7 @@ export default function LanGatewayDiagram({
               </g>
             </g>
 
-            {/* 6. Bold Sky-Blue "LAN" Title centered above the Circle */}
+            {/* 6. Bold "LAN" Title centered above the Circle */}
             <g
               transform={`translate(${LAN_ELLIPSE_CX}, ${LAN_ELLIPSE_CY - LAN_ELLIPSE_RY - 28})`}
             >
@@ -1799,18 +2134,91 @@ export default function LanGatewayDiagram({
                 className="animate-pill-pop"
                 style={{ animationDelay: isReplica ? "1500ms" : "180ms" }}
               >
-                <text
-                  x={0}
-                  y={0}
-                  textAnchor="middle"
-                  fill="#4f8fe6"
-                  fontSize={44}
-                  fontWeight={800}
-                  letterSpacing="0.05em"
-                  fontFamily="'Space Grotesk', sans-serif"
-                >
-                  LAN
-                </text>
+                {stage === 9 ? (
+                  <>
+                    <rect
+                      x={isReplica ? -168 : -212}
+                      y={-72}
+                      width={isReplica ? 336 : 424}
+                      height={34}
+                      rx={17}
+                      fill={
+                        isReplica
+                          ? wanOnline
+                            ? "#e0f2fe"
+                            : "#fee2e2"
+                          : "#d1fae5"
+                      }
+                      stroke={
+                        isReplica
+                          ? wanOnline
+                            ? "#0284c7"
+                            : "#dc2626"
+                          : "#059669"
+                      }
+                      strokeWidth={2}
+                    />
+                    <text
+                      x={0}
+                      y={-50}
+                      textAnchor="middle"
+                      fill={
+                        isReplica
+                          ? wanOnline
+                            ? "#0369a1"
+                            : "#b91c1c"
+                          : "#065f46"
+                      }
+                      fontSize={16}
+                      fontWeight={800}
+                      letterSpacing="0.03em"
+                      fontFamily="'Space Grotesk', sans-serif"
+                    >
+                      {isReplica
+                        ? wanOnline
+                          ? "● REACHABLE VIA WAN"
+                          : "✕ UNREACHABLE FROM LAN 1"
+                        : wanOnline
+                          ? "● SWITCH + GATEWAY ONLINE"
+                          : "● 100% ALIVE OFFLINE (SWITCH ACTIVE)"}
+                    </text>
+                    <text
+                      x={0}
+                      y={-4}
+                      textAnchor="middle"
+                      fill={
+                        isReplica
+                          ? wanOnline
+                            ? "#4f8fe6"
+                            : "#64748b"
+                          : wanOnline
+                            ? "#0f766e"
+                            : "#047857"
+                      }
+                      fontSize={36}
+                      fontWeight={800}
+                      letterSpacing="0.03em"
+                      fontFamily="'Space Grotesk', sans-serif"
+                    >
+                      {isReplica
+                        ? "LAN 2 · REMOTE OFFICE"
+                        : "LAN 1 · LOCAL (192.168.142.0/24)"}
+                    </text>
+                  </>
+                ) : (
+                  <text
+                    x={0}
+                    y={0}
+                    textAnchor="middle"
+                    fill="#4f8fe6"
+                    fontSize={44}
+                    fontWeight={800}
+                    letterSpacing="0.05em"
+                    fontFamily="'Space Grotesk', sans-serif"
+                  >
+                    LAN
+                  </text>
+                )}
               </g>
             </g>
           </g>
@@ -4929,6 +5337,61 @@ export default function LanGatewayDiagram({
                 </g>
               );
             })}
+
+            {/* Stage 9 (Step 10): Emerald Local Switch Path (Laptop .2 -> Central Switch -> Printer .3) */}
+            {stage === 9 && !isReplica && (
+              <g className="lan-local-print-overlay" pointerEvents="none">
+                <path
+                  d={LOCAL_PRINT_PATH}
+                  fill="none"
+                  stroke="#10b981"
+                  strokeOpacity={wanOnline ? 0.32 : 0.56}
+                  strokeWidth={wanOnline ? 7 : 9}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d={LOCAL_PRINT_PATH}
+                  fill="none"
+                  stroke="#059669"
+                  strokeWidth={2.6}
+                  strokeDasharray="7 7"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <g>
+                  <circle r={11.5} fill="rgba(16, 185, 129, 0.34)" />
+                  <circle
+                    r={6.2}
+                    fill="#10b981"
+                    stroke="#ffffff"
+                    strokeWidth={1.8}
+                  />
+                  <animateMotion
+                    dur="2.2s"
+                    repeatCount="indefinite"
+                    path={LOCAL_PRINT_PATH}
+                  />
+                </g>
+                {localProbe.active && (
+                  <g key={`local-probe-burst-${localProbe.seq}`}>
+                    <circle r={16} fill="rgba(16, 185, 129, 0.36)" />
+                    <circle
+                      r={8.4}
+                      fill="#10b981"
+                      stroke="#ffffff"
+                      strokeWidth={2.2}
+                    />
+                    <animateMotion
+                      dur="0.88s"
+                      repeatCount="1"
+                      fill="freeze"
+                      path={LOCAL_PRINT_PATH}
+                    />
+                  </g>
+                )}
+              </g>
+            )}
           </g>
         )}
 
@@ -5270,16 +5733,24 @@ export default function LanGatewayDiagram({
       <IsoGridBackground viewBox={camera.viewBox} />
       <g ref={demo.ref}>
         {/* Primary (Left) 3D Star LAN */}
-        {renderLanCluster(baseClip, false)}
+        {stage < 10 && renderLanCluster(baseClip, false)}
 
         {/* =================================================================
-            PART 8B: STAGE 8 (Step 9) — SECOND COMPLETE LAN + CENTRAL WAN CLOUD!
+            PART 8B: STAGE 8 & 9 (Steps 9–10) — SECOND COMPLETE LAN + CENTRAL WAN CLOUD!
             Connects Left LAN <-> WAN (Wide Area Network) <-> Right LAN!
            ================================================================= */}
-        {stage === 8 && (
-          <g key="stage-8-wan-multi-lan">
-            {/* 1. Twin 3D Star LAN on the Right — real React DOM with staggered one-shot sky-drop! */}
-            <g transform={`translate(${RIGHT_LAN_DX}, ${RIGHT_LAN_DY})`}>
+        {(stage === 8 || stage === 9) && (() => {
+          const wanEffectiveOnline = stage === 9 ? wanOnline : true;
+          return (
+          <g key="stage-8-9-wan-multi-lan">
+            {/* 1. Twin 3D Star LAN on the Right — real React DOM! */}
+            <g
+              transform={`translate(${RIGHT_LAN_DX}, ${RIGHT_LAN_DY})`}
+              style={{
+                opacity: stage === 9 && !wanEffectiveOnline ? 0.52 : 1,
+                transition: "opacity 320ms ease",
+              }}
+            >
               {renderLanCluster(`${baseClip}-r2`, true)}
             </g>
 
@@ -5339,22 +5810,22 @@ export default function LanGatewayDiagram({
                 <path
                   d={WAN_LEFT_LINK_PATH}
                   fill="none"
-                  stroke="var(--ink, #1e1b18)"
-                  strokeWidth={3.2}
-                  strokeDasharray="6 6"
+                  stroke={wanEffectiveOnline ? "var(--ink, #1e1b18)" : "#ef4444"}
+                  strokeWidth={wanEffectiveOnline ? 3.2 : 3.8}
+                  strokeDasharray={wanEffectiveOnline ? "6 6" : "10 10"}
                   strokeLinecap="round"
                   mask={`url(#${baseClip}-wan-left-mask)`}
-                  className="animate-wan-dotted-link"
+                  className={wanEffectiveOnline ? "animate-wan-dotted-link" : undefined}
                 />
                 <path
                   d={WAN_RIGHT_LINK_PATH}
                   fill="none"
-                  stroke="var(--ink, #1e1b18)"
-                  strokeWidth={3.2}
-                  strokeDasharray="6 6"
+                  stroke={wanEffectiveOnline ? "var(--ink, #1e1b18)" : "#ef4444"}
+                  strokeWidth={wanEffectiveOnline ? 3.2 : 3.8}
+                  strokeDasharray={wanEffectiveOnline ? "6 6" : "10 10"}
                   strokeLinecap="round"
                   mask={`url(#${baseClip}-wan-right-mask)`}
-                  className="animate-wan-dotted-link"
+                  className={wanEffectiveOnline ? "animate-wan-dotted-link" : undefined}
                 />
 
                 {/* Crisp Arrowhead on Left LAN Central Switch */}
@@ -5365,7 +5836,7 @@ export default function LanGatewayDiagram({
                   >
                     <path
                       d="M 0 0 L -14 -7 L -10.5 0 L -14 7 Z"
-                      fill="var(--ink, #1e1b18)"
+                      fill={wanEffectiveOnline ? "var(--ink, #1e1b18)" : "#ef4444"}
                     />
                   </g>
                 )}
@@ -5378,13 +5849,13 @@ export default function LanGatewayDiagram({
                   >
                     <path
                       d="M 0 0 L -14 -7 L -10.5 0 L -14 7 Z"
-                      fill="var(--ink, #1e1b18)"
+                      fill={wanEffectiveOnline ? "var(--ink, #1e1b18)" : "#ef4444"}
                     />
                   </g>
                 )}
 
                 {/* Live Cross-WAN Packets Flowing Left LAN -> WAN -> Right LAN & Back */}
-                {wanPacketsActive && (
+                {wanPacketsActive && wanEffectiveOnline && (
                   <>
                     <g>
                       <circle r={13} fill="rgba(245, 158, 11, 0.32)" />
@@ -5417,12 +5888,171 @@ export default function LanGatewayDiagram({
                     </g>
                   </>
                 )}
+
+                {/* Stage 9 (Step 10): Interactive Cut Badge on the WAN Link */}
+                {stage === 9 && (
+                  <g
+                    transform={`translate(${WAN_CUT_X}, ${WAN_CUT_Y})`}
+                    style={{ cursor: "pointer" }}
+                    onClick={handleToggleWan}
+                  >
+                    {wanOnline ? (
+                      <>
+                        <rect
+                          x={-54}
+                          y={-15}
+                          width={108}
+                          height={30}
+                          rx={15}
+                          fill="#fff7ed"
+                          stroke="#ea580c"
+                          strokeWidth={2}
+                        />
+                        <text
+                          x={0}
+                          y={5}
+                          textAnchor="middle"
+                          fill="#9a3412"
+                          fontSize={12.5}
+                          fontWeight={800}
+                          fontFamily="'Space Grotesk', sans-serif"
+                        >
+                          ✂ CUT WAN
+                        </text>
+                      </>
+                    ) : (
+                      <>
+                        <circle
+                          cx={0}
+                          cy={0}
+                          r={20}
+                          fill="#ef4444"
+                          stroke="#ffffff"
+                          strokeWidth={2.5}
+                        />
+                        <text
+                          x={0}
+                          y={7}
+                          textAnchor="middle"
+                          fill="#ffffff"
+                          fontSize={21}
+                          fontWeight={800}
+                          fontFamily="'Space Grotesk', sans-serif"
+                        >
+                          ✕
+                        </text>
+                        <rect
+                          x={-114}
+                          y={-48}
+                          width={228}
+                          height={24}
+                          rx={12}
+                          fill="#fee2e2"
+                          stroke="#dc2626"
+                          strokeWidth={1.8}
+                        />
+                        <text
+                          x={0}
+                          y={-32}
+                          textAnchor="middle"
+                          fill="#991b1b"
+                          fontSize={11.5}
+                          fontWeight={800}
+                          fontFamily="'Space Grotesk', sans-serif"
+                        >
+                          ✕ ISP / WAN LINK CUT · CLICK TO FIX
+                        </text>
+                      </>
+                    )}
+
+                    {/* Impact Burst when WAN Ping fails at the cut link */}
+                    {wanProbe.active && wanProbe.blocked && wanProbe.droppedAtCut && (
+                      <g key={`wan-drop-${wanProbe.seq}`}>
+                        <circle
+                          cx={0}
+                          cy={0}
+                          r={34}
+                          fill="none"
+                          stroke="#ef4444"
+                          strokeWidth={3.5}
+                          style={{
+                            transformBox: "fill-box",
+                            transformOrigin: "center",
+                            animation: "landing-shadow-ring 650ms ease-out both",
+                          }}
+                        />
+                        <rect
+                          x={-54}
+                          y={26}
+                          width={108}
+                          height={22}
+                          rx={11}
+                          fill="#991b1b"
+                          stroke="#ffffff"
+                          strokeWidth={1.5}
+                        />
+                        <text
+                          x={0}
+                          y={41}
+                          textAnchor="middle"
+                          fill="#ffffff"
+                          fontSize={11}
+                          fontWeight={800}
+                          fontFamily="'Space Grotesk', sans-serif"
+                        >
+                          ✕ DROPPED!
+                        </text>
+                      </g>
+                    )}
+                  </g>
+                )}
+
+                {/* Stage 9 (Step 10): One-Shot WAN Ping Probe Packet */}
+                {stage === 9 && wanProbe.active && (
+                  wanProbe.blocked ? (
+                    <g key={`wp-fail-${wanProbe.seq}`}>
+                      <circle r={15} fill="rgba(239, 68, 68, 0.34)" />
+                      <circle
+                        r={8}
+                        fill="#ef4444"
+                        stroke="#ffffff"
+                        strokeWidth={2.2}
+                      />
+                      <animateMotion
+                        dur="0.56s"
+                        repeatCount="1"
+                        fill="freeze"
+                        path={WAN_LEFT_TO_CUT_PATH}
+                      />
+                    </g>
+                  ) : (
+                    <g key={`wp-ok-${wanProbe.seq}`}>
+                      <circle r={15} fill="rgba(245, 158, 11, 0.36)" />
+                      <circle
+                        r={8}
+                        fill="#f59e0b"
+                        stroke="#ffffff"
+                        strokeWidth={2.2}
+                      />
+                      <animateMotion
+                        dur="1.15s"
+                        repeatCount="1"
+                        fill="freeze"
+                        path={WAN_FULL_PACKET_OUT_PATH}
+                      />
+                    </g>
+                  )
+                )}
               </g>
             )}
 
-            {/* 3. Plump Sky-Blue "WAN" Cloud in the Bottom-Center */}
-            <g transform={`translate(${WAN_CLOUD_CX}, ${WAN_CLOUD_CY})`}>
-              <g className="animate-wan-cloud-enter">
+            {/* 3. Plump "WAN" Cloud in the Bottom-Center (Clickable in Stage 9 to cut/restore) */}
+            <g
+              transform={`translate(${WAN_CLOUD_CX}, ${WAN_CLOUD_CY})`}
+              style={stage === 9 ? { cursor: "pointer" } : undefined}
+              onClick={stage === 9 ? handleToggleWan : undefined}
+            >
+              <g className={stage === 9 ? undefined : "animate-wan-cloud-enter"}>
                 <g className="animate-wan-cloud-bob">
                   {/* Soft Ground Drop Shadow */}
                   <ellipse
@@ -5434,7 +6064,7 @@ export default function LanGatewayDiagram({
                     opacity={0.1}
                   />
 
-                  {/* Layered Fluffy Sky-Blue Cloud Silhouette */}
+                  {/* Layered Fluffy Cloud Silhouette */}
                   <path
                     d="M -185 72
                        C -255 72, -285 18, -245 -28
@@ -5445,8 +6075,8 @@ export default function LanGatewayDiagram({
                        C 218 96, 152 106, 108 88
                        C 64 118, -36 120, -82 90
                        C -124 106, -168 94, -185 72 Z"
-                    fill="#82b4f4"
-                    stroke="#4b89dc"
+                    fill={wanEffectiveOnline ? "#82b4f4" : "#cbd5e1"}
+                    stroke={wanEffectiveOnline ? "#4b89dc" : "#64748b"}
                     strokeWidth={3.5}
                     strokeLinejoin="round"
                   />
@@ -5459,18 +6089,18 @@ export default function LanGatewayDiagram({
                        C 84 -130, 162 -108, 174 -54"
                     fill="none"
                     stroke="#ffffff"
-                    strokeOpacity={0.48}
+                    strokeOpacity={wanEffectiveOnline ? 0.48 : 0.35}
                     strokeWidth={6}
                     strokeLinecap="round"
                   />
 
-                  {/* Bold Warm-Amber "WAN" Label inside the Cloud */}
+                  {/* Bold "WAN" Label inside the Cloud */}
                   <text
                     x={4}
                     y={18}
                     textAnchor="middle"
-                    fill="#f5a623"
-                    stroke="#b4690e"
+                    fill={wanEffectiveOnline ? "#f5a623" : "#475569"}
+                    stroke={wanEffectiveOnline ? "#b4690e" : "#1e293b"}
                     strokeWidth={1.6}
                     paintOrder="stroke"
                     fontSize={88}
@@ -5480,11 +6110,42 @@ export default function LanGatewayDiagram({
                   >
                     WAN
                   </text>
+
+                  {/* Stage 9 Status Pill beneath Cloud */}
+                  {stage === 9 && (
+                    <>
+                      <rect
+                        x={-140}
+                        y={64}
+                        width={280}
+                        height={30}
+                        rx={15}
+                        fill={wanOnline ? "#d1fae5" : "#fee2e2"}
+                        stroke={wanOnline ? "#059669" : "#dc2626"}
+                        strokeWidth={2}
+                      />
+                      <text
+                        x={0}
+                        y={84}
+                        textAnchor="middle"
+                        fill={wanOnline ? "#065f46" : "#991b1b"}
+                        fontSize={14.5}
+                        fontWeight={800}
+                        letterSpacing="0.02em"
+                        fontFamily="'Space Grotesk', sans-serif"
+                      >
+                        {wanOnline
+                          ? "● WAN / INTERNET ONLINE"
+                          : "✕ WAN / INTERNET OFFLINE"}
+                      </text>
+                    </>
+                  )}
                 </g>
               </g>
             </g>
           </g>
-        )}
+          );
+        })()}
 
         {/* =================================================================
             PART 9: STAGE 7 (Step 8) — BOTTOM-RIGHT OFFLINE ROUTER Q&A CARD
@@ -5565,9 +6226,614 @@ export default function LanGatewayDiagram({
           </g>
         )}
 
+        {/* =================================================================
+            PART 10: STAGE 10 (Step 11) — CLOUD VPC SUBNETTING (10.0.0.0/16 -> 3 × /24)
+           ================================================================= */}
+        {stage === 10 && (
+          <g key="stage-10-cloud-vpc">
+            {/* 1. Top Cloud VPC Banner Pill */}
+            <g transform="translate(5455, 62)">
+              <g className="animate-pill-pop">
+                <rect
+                  x={-236}
+                  y={-13}
+                  width={472}
+                  height={26}
+                  rx={13}
+                  fill="#dbeafe"
+                  stroke="#1e1b18"
+                  strokeWidth={1.6}
+                />
+                <text
+                  x={0}
+                  y={3.8}
+                  textAnchor="middle"
+                  fill="#1e1b18"
+                  fontSize={10.2}
+                  fontWeight={800}
+                  fontFamily="'DM Mono', monospace"
+                >
+                  CLOUD VPC · 10.0.0.0/16  (65,536 IPs = 256 × /24)
+                </text>
+              </g>
+            </g>
+
+            {/* 2. Address Space Carving Bar (10.0.0.0/16 -> 3 /24s + 253 Free /24s) */}
+            <g transform="translate(5075, 86)">
+              <rect
+                x={0}
+                y={0}
+                width={760}
+                height={32}
+                rx={7}
+                fill="#f6ebd1"
+                stroke="#1e1b18"
+                strokeWidth={1.4}
+              />
+              {VPC_TIERS.map((tier, idx) => {
+                const slotX = 6 + idx * 136;
+                const slotCenterX = 5075 + slotX + 64;
+                const active = selectedVpcTier === tier.id;
+                return (
+                  <g key={`vpc-slot-${tier.id}`}>
+                    <path
+                      d={`M ${slotX + 64} 32 C ${slotX + 64} 64, ${tier.cx - 5075} 52, ${tier.cx - 5075} 74`}
+                      fill="none"
+                      stroke={tier.accent}
+                      strokeOpacity={active ? 0.9 : 0.48}
+                      strokeWidth={active ? 2 : 1.4}
+                      strokeDasharray="4 4"
+                    />
+                    <g
+                      transform={`translate(${slotX}, 4)`}
+                      style={{ cursor: "pointer" }}
+                      onClick={() => handleSelectVpcTier(tier.id)}
+                    >
+                      <rect
+                        x={0}
+                        y={0}
+                        width={128}
+                        height={24}
+                        rx={5}
+                        fill={tier.tint}
+                        stroke={active ? tier.accent : "#1e1b18"}
+                        strokeWidth={active ? 2 : 1.1}
+                      />
+                      <text
+                        x={64}
+                        y={15.5}
+                        textAnchor="middle"
+                        fill="#111111"
+                        fontSize={9}
+                        fontWeight={800}
+                        fontFamily="'DM Mono', monospace"
+                      >
+                        {tier.cidr}
+                      </text>
+                    </g>
+                    <circle
+                      cx={slotCenterX - 5075}
+                      cy={32}
+                      r={2.5}
+                      fill={tier.accent}
+                    />
+                  </g>
+                );
+              })}
+              <rect
+                x={414}
+                y={4}
+                width={340}
+                height={24}
+                rx={5}
+                fill="#faf4e4"
+                stroke="#9ca3af"
+                strokeWidth={1.1}
+                strokeDasharray="4 3"
+              />
+              <text
+                x={584}
+                y={19.5}
+                textAnchor="middle"
+                fill="#57534e"
+                fontSize={8.8}
+                fontWeight={700}
+                fontFamily="'DM Mono', monospace"
+              >
+                10.0.4.0 – 10.0.255.0  (253 Free /24 Blocks)
+              </text>
+            </g>
+
+            {/* 3. Outer Cloud VPC Isometric Boundary */}
+            <ellipse
+              cx={5455}
+              cy={248}
+              rx={462}
+              ry={126}
+              fill="rgba(59, 130, 246, 0.045)"
+              stroke="#2563eb"
+              strokeWidth={2}
+              strokeDasharray="10 6"
+            />
+
+            {/* 4. Internet Entry Node + Tier Cables */}
+            <g transform="translate(4946, 238)">
+              <circle
+                cx={0}
+                cy={0}
+                r={26}
+                fill="#f6ebd1"
+                stroke="#1e1b18"
+                strokeWidth={1.6}
+              />
+              <circle
+                cx={0}
+                cy={-4}
+                r={9}
+                fill="#bfdbfe"
+                stroke="#1d4ed8"
+                strokeWidth={1.3}
+              />
+              <ellipse
+                cx={0}
+                cy={-4}
+                rx={4.2}
+                ry={9}
+                fill="none"
+                stroke="#1d4ed8"
+                strokeWidth={1}
+              />
+              <line
+                x1={-9}
+                y1={-4}
+                x2={9}
+                y2={-4}
+                stroke="#1d4ed8"
+                strokeWidth={1}
+              />
+              <text
+                x={0}
+                y={16}
+                textAnchor="middle"
+                fill="#1e1b18"
+                fontSize={6.8}
+                fontWeight={800}
+                fontFamily="'Space Grotesk', sans-serif"
+              >
+                INTERNET
+              </text>
+            </g>
+
+            {[
+              [4974, 5044],
+              [5266, 5344],
+              [5566, 5644],
+            ].map(([x1, x2], i) => (
+              <g key={`vpc-wire-${i}`}>
+                <line
+                  x1={x1}
+                  y1={238}
+                  x2={x2}
+                  y2={238}
+                  stroke="var(--ink, #1e1b18)"
+                  strokeWidth={2.4}
+                  strokeLinecap="round"
+                />
+                <path
+                  d={`M ${x2} 238 L ${x2 - 8} 233.5 L ${x2 - 6} 238 L ${x2 - 8} 242.5 Z`}
+                  fill="var(--ink, #1e1b18)"
+                />
+              </g>
+            ))}
+
+            {/* 5. Three /24 Subnet Pads + 3D Isometric Hardware */}
+            {VPC_BOX_LAYOUT.map((tier) => {
+              const active = selectedVpcTier === tier.id;
+              const cuboidCls =
+                tier.id === 0
+                  ? "octet-cuboid-0"
+                  : tier.id === 1
+                    ? "octet-cuboid-1"
+                    : "vpc-cuboid-db";
+              const isBlockedTarget = vpcFlowMode === "blocked" && tier.id === 2;
+              return (
+                <g key={`vpc-tier-${tier.id}`}>
+                  <ellipse
+                    cx={tier.cx}
+                    cy={tier.cy}
+                    rx={110}
+                    ry={64}
+                    fill={tier.tint}
+                    fillOpacity={active ? 0.55 : 0.28}
+                    stroke={isBlockedTarget ? "#dc2626" : tier.accent}
+                    strokeWidth={active || isBlockedTarget ? 2.6 : 1.6}
+                    strokeDasharray={active ? undefined : "6 4"}
+                    style={{ cursor: "pointer" }}
+                    onClick={() => handleSelectVpcTier(tier.id)}
+                  />
+
+                  <ellipse
+                    cx={tier.cx}
+                    cy={tier.cy + 14}
+                    rx={48}
+                    ry={20}
+                    fill="#1e1b18"
+                    opacity={0.14}
+                    pointerEvents="none"
+                  />
+
+                  <g
+                    className="animate-cuboid-drop"
+                    style={{ animationDelay: `${80 + tier.id * 90}ms` }}
+                  >
+                    <Press
+                      label={`${tier.title} (${tier.cidr}) — ${tier.role}`}
+                      onPress={() => handleSelectVpcTier(tier.id)}
+                      data-hot={active}
+                      className={cuboidCls}
+                    >
+                      <g>
+                        <Box
+                          x={tier.boxX}
+                          y={tier.boxY}
+                          z={active ? 7 : 2}
+                          w={VPC_BOX_W}
+                          d={VPC_BOX_D}
+                          h={tier.id === 2 ? 22 : tier.id === 1 ? 18 : 14}
+                          r={8}
+                          top={
+                            <>
+                              <rect
+                                className="ik-detail"
+                                x={4.5}
+                                y={4.5}
+                                width={VPC_BOX_W - 9}
+                                height={VPC_BOX_D - 9}
+                                rx={6}
+                                opacity={0.55}
+                              />
+                              <circle cx={13} cy={13} r={2.3} fill={tier.accent} />
+                              <circle cx={20} cy={13} r={2.3} fill="#10b981" />
+                              <text
+                                x={VPC_BOX_W / 2}
+                                y={VPC_BOX_D / 2 + 6}
+                                textAnchor="middle"
+                                fill="#111827"
+                                fontSize={14}
+                                fontWeight={800}
+                                fontFamily="'Space Grotesk', sans-serif"
+                              >
+                                {tier.badge}
+                              </text>
+                            </>
+                          }
+                        />
+                      </g>
+                    </Press>
+                  </g>
+
+                  <g
+                    transform={`translate(${tier.cx}, ${tier.cy - 48})`}
+                    style={{ cursor: "pointer" }}
+                    onClick={() => handleSelectVpcTier(tier.id)}
+                  >
+                    <rect
+                      x={-48}
+                      y={-10}
+                      width={96}
+                      height={20}
+                      rx={10}
+                      fill="#ffffff"
+                      stroke={tier.accent}
+                      strokeWidth={1.3}
+                    />
+                    <text
+                      x={0}
+                      y={3.2}
+                      textAnchor="middle"
+                      fill="#1e1b18"
+                      fontSize={8.5}
+                      fontWeight={800}
+                      fontFamily="'DM Mono', monospace"
+                    >
+                      {tier.sampleIp}
+                    </text>
+                  </g>
+
+                  <g
+                    transform={`translate(${tier.cx}, ${tier.cy + 84})`}
+                    style={{ cursor: "pointer" }}
+                    onClick={() => handleSelectVpcTier(tier.id)}
+                  >
+                    <rect
+                      x={-98}
+                      y={-13}
+                      width={196}
+                      height={26}
+                      rx={7}
+                      fill={active ? tier.tint : "#f6ebd1"}
+                      stroke={active ? tier.accent : "#1e1b18"}
+                      strokeWidth={active ? 2 : 1.4}
+                    />
+                    <text
+                      x={0}
+                      y={3.5}
+                      textAnchor="middle"
+                      fill="#111111"
+                      fontSize={9.2}
+                      fontWeight={800}
+                      fontFamily="'Space Grotesk', sans-serif"
+                    >
+                      {`${tier.id + 1}. ${tier.title} · ${tier.cidr}`}
+                    </text>
+                  </g>
+                </g>
+              );
+            })}
+
+            {/* 6. Live Packets: Normal 3-Tier Flow vs Blocked Direct Internet -> DB Attempt */}
+            {vpcFlowMode === "normal" ? (
+              <g key={`vpc-flow-ok-${vpcProbeSeq}`} pointerEvents="none">
+                <g>
+                  <circle r={10} fill="rgba(37, 99, 235, 0.3)" />
+                  <circle
+                    r={5.2}
+                    fill="#2563eb"
+                    stroke="#ffffff"
+                    strokeWidth={1.6}
+                  />
+                  <animateMotion
+                    dur="3.4s"
+                    repeatCount="indefinite"
+                    path={VPC_FLOW_OUT_PATH}
+                  />
+                </g>
+                <g>
+                  <circle r={10} fill="rgba(16, 185, 129, 0.3)" />
+                  <circle
+                    r={5.2}
+                    fill="#10b981"
+                    stroke="#ffffff"
+                    strokeWidth={1.6}
+                  />
+                  <animateMotion
+                    dur="3.4s"
+                    begin="-1.7s"
+                    repeatCount="indefinite"
+                    path={VPC_FLOW_BACK_PATH}
+                  />
+                </g>
+              </g>
+            ) : (
+              <g key={`vpc-flow-block-${vpcProbeSeq}`} pointerEvents="none">
+                <path
+                  d={VPC_BLOCK_ATTACK_PATH}
+                  fill="none"
+                  stroke="#ef4444"
+                  strokeWidth={2.6}
+                  strokeDasharray="6 6"
+                />
+                <g>
+                  <circle r={11} fill="rgba(239, 68, 68, 0.34)" />
+                  <circle
+                    r={6}
+                    fill="#ef4444"
+                    stroke="#ffffff"
+                    strokeWidth={1.8}
+                  />
+                  <animateMotion
+                    dur="1.15s"
+                    repeatCount="indefinite"
+                    path={VPC_BLOCK_ATTACK_PATH}
+                  />
+                </g>
+                <g transform="translate(5648, 282)">
+                  <circle
+                    cx={0}
+                    cy={0}
+                    r={14}
+                    fill="#ef4444"
+                    stroke="#ffffff"
+                    strokeWidth={2}
+                  />
+                  <text
+                    x={0}
+                    y={4.5}
+                    textAnchor="middle"
+                    fill="#ffffff"
+                    fontSize={13}
+                    fontWeight={800}
+                    fontFamily="'Space Grotesk', sans-serif"
+                  >
+                    ✕
+                  </text>
+                  <rect
+                    x={-84}
+                    y={-34}
+                    width={168}
+                    height={19}
+                    rx={9.5}
+                    fill="#fee2e2"
+                    stroke="#dc2626"
+                    strokeWidth={1.4}
+                  />
+                  <text
+                    x={0}
+                    y={-21.5}
+                    textAnchor="middle"
+                    fill="#991b1b"
+                    fontSize={8.5}
+                    fontWeight={800}
+                    fontFamily="'Space Grotesk', sans-serif"
+                  >
+                    ✕ BLOCKED · PRIVATE DB
+                  </text>
+                </g>
+              </g>
+            )}
+          </g>
+        )}
+
         {stage < 6 && <Cursor at={R_KEY_TOP} phase={demo.phase} />}
       </g>
     </Plate>
+
+    {/* Stage 10 (Step 11): Compact Screen-Pinned Cloud VPC Rail */}
+    {stage === 10 && (
+      <div className="cidr-screen-rail vpc-compact-rail">
+        <div
+          key={`vpc-info-${activeVpcTier.id}`}
+          className="stage-screen-card cidr-info-card vpc-info-card"
+          role="region"
+          aria-label={`Selected VPC tier ${activeVpcTier.cidr}`}
+        >
+          <div
+            className="vpc-info-head"
+            style={{
+              backgroundColor: activeVpcTier.tint,
+              borderColor: activeVpcTier.accent,
+            }}
+          >
+            <b>{activeVpcTier.cidr}</b> · {activeVpcTier.title}
+          </div>
+
+          <div className="cidr-info-card__body">
+            <div className="vpc-kv-grid">
+              <div className="vpc-kv-k">Role</div>
+              <div className="vpc-kv-v">{activeVpcTier.role}</div>
+              <div className="vpc-kv-k">Range</div>
+              <div className="vpc-kv-v is-mono">{activeVpcTier.range}</div>
+              <div className="vpc-kv-k">Access</div>
+              <div className="vpc-kv-v">{activeVpcTier.access}</div>
+              <div className="vpc-kv-k">Usable</div>
+              <div className="vpc-kv-v is-good">254 hosts (2⁸−2)</div>
+            </div>
+          </div>
+        </div>
+
+        <div
+          className="stage-screen-card cidr-screen-card vpc-lab-card"
+          role="region"
+          aria-label="Cloud VPC subnet controls"
+        >
+          <div className="vpc-lab-head">VPC 10.0.0.0/16</div>
+
+          <div className="vpc-tier-grid">
+            {VPC_TIERS.map((tier) => {
+              const active = selectedVpcTier === tier.id;
+              return (
+                <button
+                  key={`vpc-btn-${tier.id}`}
+                  type="button"
+                  className={`vpc-tier-btn${active ? " is-active" : ""}`}
+                  onClick={() => handleSelectVpcTier(tier.id)}
+                >
+                  {tier.short}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="vpc-flow-grid">
+            <button
+              type="button"
+              className={`vpc-flow-btn is-normal${vpcFlowMode === "normal" ? " is-active" : ""}`}
+              onClick={() => handleTriggerVpcFlow("normal")}
+            >
+              3-Tier Flow
+            </button>
+            <button
+              type="button"
+              className={`vpc-flow-btn is-blocked${vpcFlowMode === "blocked" ? " is-active" : ""}`}
+              onClick={() => handleTriggerVpcFlow("blocked")}
+            >
+              Block DB Test
+            </button>
+          </div>
+
+          <div
+            className={`vpc-feedback ${
+              vpcFlowMode === "normal" ? "is-ok" : "is-fail"
+            }`}
+          >
+            {vpcFlowMode === "normal"
+              ? "✓ HTTPS → LB (.1) → App (.2) → DB (.3)"
+              : "✕ Blocked! DB (.3) is private — App only."}
+          </div>
+        </div>
+      </div>
+    )}
+
+    {/* Stage 9 (Step 10): Compact Screen-Pinned LAN vs WAN Offline Lab */}
+    {stage === 9 && (
+      <div className="cidr-screen-rail lan-wan-rail">
+        <div className="stage-screen-card cidr-info-card lan-wan-compare-card">
+          <div className="lan-wan-status-strip">
+            <span className="lan-wan-status-pill is-online">LAN 1 ✓</span>
+            <span
+              className={`lan-wan-status-pill ${
+                wanOnline ? "is-online" : "is-offline"
+              }`}
+            >
+              {wanOnline ? "WAN ✓" : "WAN ✕"}
+            </span>
+          </div>
+
+          <div className="cidr-info-card__body">
+            <div className="lan-wan-mini-grid">
+              <div className="lan-wan-cell is-head is-key" />
+              <div className="lan-wan-cell is-head is-lan">LAN</div>
+              <div className="lan-wan-cell is-head is-wan">WAN</div>
+
+              <div className="lan-wan-cell is-key">Scope</div>
+              <div className="lan-wan-cell is-lan">Room</div>
+              <div className="lan-wan-cell is-wan">Global</div>
+
+              <div className="lan-wan-cell is-key">Speed</div>
+              <div className="lan-wan-cell is-lan">&lt;1 ms</div>
+              <div className="lan-wan-cell is-wan">10–100 ms</div>
+
+              <div className="lan-wan-cell is-key">Internet</div>
+              <div className="lan-wan-cell is-lan is-good">No ✓</div>
+              <div className="lan-wan-cell is-wan is-req">Yes</div>
+            </div>
+          </div>
+        </div>
+
+        <div className="stage-screen-card cidr-screen-card lan-wan-lab-card">
+          <div className="lan-wan-lab-head">LAN vs WAN LAB</div>
+
+          <button
+            type="button"
+            className={`lan-wan-cut-btn ${wanOnline ? "is-online" : "is-offline"}`}
+            onClick={handleToggleWan}
+          >
+            {wanOnline ? "✂ Cut Internet (WAN)" : "↻ Restore Internet (WAN)"}
+          </button>
+
+          <div className="lan-wan-probe-grid">
+            <button
+              type="button"
+              className="lan-wan-probe-btn is-local"
+              onClick={handleTestLocalPrint}
+            >
+              Print .2→.3
+            </button>
+            <button
+              type="button"
+              className="lan-wan-probe-btn is-wan"
+              onClick={handleTestWanPing}
+            >
+              Ping 1→2
+            </button>
+          </div>
+
+          <div className={`lan-wan-feedback is-${labFeedback.kind}`}>
+            {labFeedback.text}
+          </div>
+        </div>
+      </div>
+    )}
     </div>
   );
 }

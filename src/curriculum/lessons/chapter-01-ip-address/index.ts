@@ -5,8 +5,8 @@ const ipAddressStructureLesson: Lesson = {
   moduleId: 'ch1-ip-fundamentals',
   title: 'IP Fundamental',
   summary:
-    'From domain request to 32-bit IPv4 & CIDR notation: follow DNS resolution, 4 octets (0–255), binary conversion, and CIDR (/24, /16, /08) network vs. host split.',
-  minutes: 12,
+    'From domain request to 32-bit IPv4 & CIDR notation: DNS resolution, 4 octets (0–255), binary conversion, CIDR (/24, /16, /08), and interactive /0–/32 subnet masks & host math.',
+  minutes: 15,
   level: 'Beginner',
   metrics: [
     { id: 'dns', label: 'DNS' },
@@ -26,6 +26,7 @@ const ipAddressStructureLesson: Lesson = {
     { text: 'Converting decimal octets into 8-bit binary numbers', step: 3 },
     { text: 'Why every IPv4 address is exactly 32 bits (4 bytes)', step: 4 },
     { text: 'How CIDR (/24, /16, /08) splits Network Prefix vs. Host Identifier', step: 5 },
+    { text: 'How any CIDR prefix (/0 to /32) maps to a 32-bit Subnet Mask and usable host count', step: 6 },
   ],
   steps: [
     {
@@ -222,7 +223,7 @@ const ipAddressStructureLesson: Lesson = {
     },
     {
       short: 'CIDR (/24)',
-      chapter: 'recap',
+      chapter: 'technique',
       title: 'CIDR Notation: Network Prefix (Constant) + Host Identifier (Changes)',
       body: [
         '<b>CIDR</b> (Classless Inter-Domain Routing) appends a slash prefix like <code>/24</code> to a network address such as <code>192.168.1.0/24</code> to define how many leading bits belong to the network.',
@@ -231,18 +232,12 @@ const ipAddressStructureLesson: Lesson = {
       callout: {
         kind: 'insight',
         title: 'CIDR = NETWORK PREFIX + HOST IDENTIFIER',
-        text: '/24 locks 24 bits (Subnet Mask 255.255.255.0) for the network and leaves 8 host bits (254 usable hosts). Switch between /24, /16, and /08 on the card to compare!',
+        text: '/24 locks 24 bits (Subnet Mask 255.255.255.0) for the network and leaves 8 host bits (254 usable hosts). Switch between /24, /16, and /08 on the card, then click Next to explore every prefix from /0 to /32!',
       },
       changes: [
         '+ Upgraded /24 example to 192.168.1.0/24 with bit & octet captions',
         '+ Added Subnet Mask (255.255.255.0), Binary, Total IPs (256), Usable Hosts (254) & Range card',
         '+ Stacked interactive CIDR (/24, /16, /08) selector pinned cleanly on the right',
-      ],
-      takeaways: [
-        'DNS translates human hostnames into routable 32-bit IPv4 addresses.',
-        'An IPv4 address has 4 octets × 8 bits = 32 bits (each octet 0–255).',
-        'CIDR (/24, /16, /08) splits an IP into Network Prefix + Host Identifier.',
-        '/24 uses mask 255.255.255.0 (24 network bits) → 2^8 = 256 total IPs (254 usable hosts).',
       ],
       metrics: {
         dns: { value: 'Resolved', level: 'good' },
@@ -250,6 +245,44 @@ const ipAddressStructureLesson: Lesson = {
         octets: { value: '3 Net + 1 Host', level: 'good' },
         bits: { value: '24 + 8 Bits', level: 'good' },
         total: { value: '254 Usable', level: 'good' },
+      },
+      scene: {
+        entities: [],
+        links: [],
+        flows: [],
+        cards: [],
+      },
+    },
+    {
+      short: 'Prefixes /0–/32',
+      chapter: 'recap',
+      title: 'CIDR Prefixes (/0 – /32), 32-Bit Subnet Masks & Default Route 0.0.0.0/0',
+      body: [
+        'Every CIDR prefix <code>/P</code> (from <code>/0</code> to <code>/32</code>) sets the first <code>P</code> bits of the 32-bit Subnet Mask to <b>Network (1)</b> and the remaining <code>32 − P</code> bits to <b>Host (0)</b>. Within each 8-bit octet, active <code>1</code>-bits add their binary place weights (<code>128 · 64 · 32 · 16 · 8 · 4 · 2 · 1</code>) to form the decimal Subnet Mask cuboids below.',
+        'Drag the <b>/0 – /32 slider</b> on the right, pick a quick preset (like <code>/0</code>, <code>/24</code>, <code>/25</code>, <code>/26</code>, <code>/30</code>, <code>/31</code>, or <code>/32</code>), or click any bit tile directly! Watch how <code>2^h − 2</code> reserves the first (Network ID) and last (Broadcast) addresses—with special cases <code>0.0.0.0/0</code> (Default Route), <code>/31</code> (RFC 3021 P2P with 2 IPs), and <code>/32</code> (single-host route).',
+      ],
+      callout: {
+        kind: 'insight',
+        title: 'FROM BIT WEIGHTS TO SUBNETTING (/24 → /30)',
+        text: 'Each extra 1-bit borrowed from the host portion halves the subnet size: /24 (254 usable) → /25 (126) → /26 (62) → /27 (30) → /28 (14) → /29 (6) → /30 (2 usable).',
+      },
+      changes: [
+        '+ Added 4 interactive 8-bit Octet Panels with bit weights (128..1) & clickable bit tiles',
+        '+ Added live moving CIDR boundary marker (/0–/32) & aligned 3D Subnet Mask cuboids',
+        '+ Added exact /31 (RFC 3021 P2P), /32 (Host Route), /0 (0.0.0.0/0) & /0–/32 slider rail',
+      ],
+      takeaways: [
+        'DNS translates human hostnames into routable 32-bit IPv4 addresses.',
+        'Each IPv4 octet holds 8 bits (128, 64, 32, 16, 8, 4, 2, 1) totaling 32 bits = 4 bytes.',
+        'CIDR /P reserves P leading Network (1) bits and (32 − P) Host (0) bits.',
+        'Standard subnets yield 2^(32 − P) − 2 usable hosts; /0 is Default Route, /31 is P2P (2 IPs), /32 is 1 host.',
+      ],
+      metrics: {
+        dns: { value: '0.0.0.0/0', level: 'good' },
+        ip: { value: '/0 to /32', level: 'good' },
+        octets: { value: '4 Mask Cuboids', level: 'good' },
+        bits: { value: 'P Net + (32−P)', level: 'good' },
+        total: { value: '2^h − 2 Rule', level: 'good' },
       },
       scene: {
         entities: [],

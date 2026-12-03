@@ -4852,6 +4852,496 @@ code {
   box-shadow: 0 1.5px 0 rgba(30, 27, 24, 0.25);
 }
 
+/* Stage 5 (Step 6): 32-Bit Net/Host Proportional Bar + /0–/32 Slider + 12-Preset Grid */
+.cidr-bits-bar {
+  background-color: #dff4d5;
+  border-bottom: 1px solid #bfe0b2;
+  padding: 6px 9px 7px;
+}
+
+.cidr-bits-bar__labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+
+.cidr-bits-bar__labels .is-net {
+  color: #1d4ed8;
+}
+
+.cidr-bits-bar__labels .is-host {
+  color: #15803d;
+}
+
+.cidr-bits-bar__track {
+  display: flex;
+  width: 100%;
+  height: 9px;
+  border-radius: 99px;
+  overflow: hidden;
+  border: 1px solid #1e1b18;
+  background: #bbf7d0;
+}
+
+.cidr-bits-bar__net {
+  background: #3b82f6;
+  height: 100%;
+  transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cidr-bits-bar__host {
+  background: #86efac;
+  height: 100%;
+  transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cidr-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 7px 0 8px;
+}
+
+.cidr-slider {
+  flex: 1;
+  min-width: 0;
+  height: 6px;
+  accent-color: #dc2626;
+  cursor: pointer;
+}
+
+.cidr-slider-val {
+  min-width: 34px;
+  text-align: center;
+  padding: 2px 5px;
+  border-radius: 5px;
+  border: 1.2px solid #1e1b18;
+  background: #fc7b77;
+  color: #111111;
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.cidr-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+
+.cidr-preset-btn {
+  height: 25px;
+  font-size: 10.5px;
+  border-radius: 5px;
+  padding: 0;
+}
+
+/* Lesson 2 Stage 9 (Step 10): Compact Screen-Pinned LAN vs WAN Offline Lab Rail */
+.lan-wan-rail {
+  width: 232px;
+  gap: 6px;
+  bottom: 10px;
+  right: 12px;
+}
+
+.lan-wan-compare-card {
+  gap: 5px;
+}
+
+.lan-wan-status-strip {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.lan-wan-status-pill {
+  padding: 3px 5px;
+  border-radius: 5px;
+  border: 1.4px solid #1e1b18;
+  text-align: center;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  box-shadow: 1.5px 2px 0 rgba(30, 27, 24, 0.1);
+}
+
+.lan-wan-status-pill.is-online {
+  background: #d1fae5;
+  color: #065f46;
+  border-color: #059669;
+}
+
+.lan-wan-status-pill.is-offline {
+  background: #fee2e2;
+  color: #991b1b;
+  border-color: #dc2626;
+}
+
+.lan-wan-mini-grid {
+  display: grid;
+  grid-template-columns: 52px 1fr 1fr;
+  font-size: 9.8px;
+  line-height: 1.25;
+}
+
+.lan-wan-cell {
+  padding: 3px 6px;
+  border-top: 1px solid #d9ecd0;
+  white-space: nowrap;
+}
+
+.lan-wan-cell.is-head {
+  border-top: 0;
+  font-size: 9.6px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.lan-wan-cell.is-key {
+  background: #f6fbf3;
+  color: #57534e;
+  font-weight: 700;
+  border-right: 1px solid #d9ecd0;
+}
+
+.lan-wan-cell.is-lan {
+  background: #f0fdf4;
+  color: #111111;
+  font-weight: 800;
+  text-align: center;
+  border-right: 1px solid #d9ecd0;
+}
+
+.lan-wan-cell.is-lan.is-head {
+  color: #047857;
+  background: #dcfce7;
+}
+
+.lan-wan-cell.is-wan {
+  background: #eef2ff;
+  color: #111111;
+  font-weight: 800;
+  text-align: center;
+}
+
+.lan-wan-cell.is-wan.is-head {
+  color: #3730a3;
+  background: #e0e7ff;
+}
+
+.lan-wan-cell.is-good {
+  color: #059669;
+}
+
+.lan-wan-cell.is-req {
+  color: #4f46e5;
+}
+
+.lan-wan-lab-card {
+  padding: 6px 7px;
+}
+
+.lan-wan-lab-head {
+  background: #f38b86;
+  border: 1.3px solid #1e1b18;
+  border-radius: 4px;
+  padding: 3px 6px;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: #111111;
+  line-height: 1.2;
+}
+
+.lan-wan-cut-btn {
+  width: 100%;
+  margin-top: 5px;
+  height: 26px;
+  border-radius: 5px;
+  border: 1.4px solid #1e1b18;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 10.6px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 1.5px 0 rgba(30, 27, 24, 0.14);
+  transition: transform 0.12s ease, background-color 0.15s ease;
+}
+
+.lan-wan-cut-btn:hover {
+  transform: translateY(-1px);
+}
+
+.lan-wan-cut-btn.is-online {
+  background: #fc7b77;
+  color: #111111;
+  border-color: #991b1b;
+}
+
+.lan-wan-cut-btn.is-offline {
+  background: #6ee7b7;
+  color: #064e3b;
+  border-color: #047857;
+}
+
+.lan-wan-probe-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin-top: 5px;
+}
+
+.lan-wan-probe-btn {
+  height: 24px;
+  border-radius: 5px;
+  border: 1.3px solid #1e1b18;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.12s ease, background-color 0.15s ease;
+}
+
+.lan-wan-probe-btn:hover {
+  transform: translateY(-1px);
+}
+
+.lan-wan-probe-btn.is-local {
+  background: #d1fae5;
+  color: #065f46;
+  border-color: #059669;
+}
+
+.lan-wan-probe-btn.is-wan {
+  background: #e0e7ff;
+  color: #3730a3;
+  border-color: #4f46e5;
+}
+
+.lan-wan-feedback {
+  margin-top: 5px;
+  min-height: 22px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  border: 1.2px solid #1e1b18;
+  background: #fffdf7;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.lan-wan-feedback.is-idle {
+  color: #44403c;
+  border-color: #d6cbb5;
+}
+
+.lan-wan-feedback.is-ok {
+  background: #d1fae5;
+  color: #065f46;
+  border-color: #059669;
+}
+
+.lan-wan-feedback.is-fail {
+  background: #fee2e2;
+  color: #991b1b;
+  border-color: #dc2626;
+}
+
+/* Stage 6 (Step 7): Compact Cloud VPC Right Rail + Amber DB Cuboid */
+.fig-dns-scene .vpc-cuboid-db {
+  --ik-top: #fde68a;
+  --ik-front: #f59e0b;
+  --ik-side: #d97706;
+  --ik-line: #78350f;
+}
+
+.vpc-compact-rail {
+  width: 236px;
+  gap: 6px;
+  bottom: 10px;
+  right: 12px;
+}
+
+.vpc-info-card {
+  gap: 5px;
+}
+
+.vpc-info-head {
+  border: 1.4px solid #1e1b18;
+  border-radius: 5px;
+  padding: 4px 7px;
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #111111;
+  box-shadow: 1.5px 2px 0 rgba(30, 27, 24, 0.1);
+}
+
+.vpc-info-head b {
+  font-weight: 800;
+}
+
+.vpc-kv-grid {
+  display: grid;
+  grid-template-columns: 54px 1fr;
+  font-size: 9.8px;
+  line-height: 1.25;
+}
+
+.vpc-kv-k {
+  padding: 3px 6px;
+  background: #f6fbf3;
+  color: #57534e;
+  font-weight: 700;
+  border-top: 1px solid #d9ecd0;
+  border-right: 1px solid #d9ecd0;
+}
+
+.vpc-kv-v {
+  padding: 3px 7px;
+  background: #ffffff;
+  color: #111111;
+  font-weight: 800;
+  border-top: 1px solid #d9ecd0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vpc-kv-grid > :nth-child(-n+2) {
+  border-top: 0;
+}
+
+.vpc-kv-v.is-mono {
+  font-family: 'DM Mono', monospace;
+  font-size: 9.4px;
+}
+
+.vpc-kv-v.is-good {
+  color: #059669;
+}
+
+.vpc-lab-card {
+  padding: 6px 7px;
+}
+
+.vpc-lab-head {
+  background: #f38b86;
+  border: 1.3px solid #1e1b18;
+  border-radius: 4px;
+  padding: 3px 6px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: #111111;
+  line-height: 1.2;
+}
+
+.vpc-tier-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.vpc-tier-btn {
+  height: 23px;
+  border-radius: 5px;
+  border: 1.2px solid #6b4745;
+  background: #f6ada9;
+  color: #111111;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 9.8px;
+  font-weight: 800;
+  cursor: pointer;
+  padding: 0 3px;
+  transition: transform 0.12s ease, background-color 0.15s ease;
+}
+
+.vpc-tier-btn:hover {
+  transform: translateY(-1px);
+  background: #f79994;
+}
+
+.vpc-tier-btn.is-active {
+  background: #fc7b77;
+  border: 1.5px solid #b91c1c;
+  box-shadow: 0 1.5px 0 rgba(30, 27, 24, 0.22);
+}
+
+.vpc-flow-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin-top: 5px;
+}
+
+.vpc-flow-btn {
+  height: 24px;
+  border-radius: 5px;
+  border: 1.3px solid #1e1b18;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 9.8px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+.vpc-flow-btn:hover {
+  transform: translateY(-1px);
+}
+
+.vpc-flow-btn.is-normal {
+  background: #d1fae5;
+  color: #065f46;
+  border-color: #059669;
+}
+
+.vpc-flow-btn.is-blocked {
+  background: #fee2e2;
+  color: #991b1b;
+  border-color: #dc2626;
+}
+
+.vpc-flow-btn.is-active {
+  box-shadow: 0 0 0 1.5px #1e1b18;
+}
+
+.vpc-feedback {
+  margin-top: 5px;
+  min-height: 22px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  border: 1.2px solid #1e1b18;
+  font-size: 9.3px;
+  font-weight: 700;
+  line-height: 1.2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.vpc-feedback.is-ok {
+  background: #d1fae5;
+  color: #065f46;
+  border-color: #059669;
+}
+
+.vpc-feedback.is-fail {
+  background: #fee2e2;
+  color: #991b1b;
+  border-color: #dc2626;
+}
+
 @media (max-width: 640px) {
   .ipv4-conv-card {
     bottom: 30px;
@@ -4866,6 +5356,14 @@ code {
     right: 10px;
     width: 236px;
     gap: 6px;
+  }
+
+  .lan-wan-rail {
+    width: 214px;
+  }
+
+  .vpc-compact-rail {
+    width: 216px;
   }
 
   .cidr-screen-card {

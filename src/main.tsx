@@ -622,7 +622,7 @@ class NetTraceApp {
         this.reactStageRoot = createRoot(reactMount);
       }
 
-      const stageNum = Math.max(0, Math.min(4, this.stepIdx)) as StoryStage;
+      const stageNum = Math.max(0, Math.min(5, this.stepIdx)) as StoryStage;
       this.reactStageRoot.render(
         <DnsResolverDiagram
           key={`dns-stage-${this.targetDomainIdx}-${this.replayKey}`}
@@ -662,7 +662,7 @@ class NetTraceApp {
         this.reactStageRoot = createRoot(reactMount);
       }
 
-      const lanStageNum = Math.max(0, Math.min(8, this.stepIdx)) as LanStage;
+      const lanStageNum = Math.max(0, Math.min(10, this.stepIdx)) as LanStage;
       this.reactStageRoot.render(
         <LanGatewayDiagram
           key={`lan-stage-${this.replayKey}`}

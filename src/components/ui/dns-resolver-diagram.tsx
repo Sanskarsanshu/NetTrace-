@@ -17,7 +17,7 @@ import {
 } from "@/lib/use-interactive-svg-camera";
 
 export type PacketCycle = "request" | "processing" | "response";
-export type StoryStage = 0 | 1 | 2 | 3 | 4;
+export type StoryStage = 0 | 1 | 2 | 3 | 4 | 5;
 export type CidrPrefixBits = 24 | 16 | 8;
 
 export interface DnsTarget {
@@ -568,7 +568,216 @@ const STAGE_VIEWBOXES: Record<StoryStage, string> = {
     2.25,
     18,
   ),
+  // Stage 5: Step 6 — CIDR Prefix & 32-Bit Subnet Mask Explorer (/0–/32): reserves right side for screen-pinned inspector & slider!
+  5: makeScreenViewBox(
+    3224,
+    4620,
+    38,
+    392,
+    2.25,
+    18,
+  ),
 };
+
+/* ============================================================================
+   6. STAGE 5 (STEP 6): CIDR PREFIX & 32-BIT SUBNET MASK EXPLORER (/0 – /32)
+   Pure exact 32-bit unsigned IPv4 math + aligned 8-bit octet panels & cuboids.
+   ============================================================================ */
+const S5_COS_30 = Math.cos(Math.PI / 6);
+
+function isoFromScreen(sx: number, sy: number): [number, number] {
+  const diff = sx / S5_COS_30;
+  const sum = sy * 2;
+  return [(diff + sum) / 2, (sum - diff) / 2];
+}
+
+function intToIp(n: number): string {
+  return [
+    (n >>> 24) & 255,
+    (n >>> 16) & 255,
+    (n >>> 8) & 255,
+    n & 255,
+  ].join(".");
+}
+
+interface CidrExplorerInfo {
+  prefix: number;
+  maskOctets: [number, number, number, number];
+  maskStr: string;
+  maskBinDotted: string;
+  netBits: number;
+  hostBits: number;
+  totalCount: number;
+  totalStr: string;
+  usableStr: string;
+  formulaStr: string;
+  exampleIp: string;
+  netIp: string;
+  bcastIp: string;
+  usableRange: string;
+  ruleSummary: string;
+  octetSums: [string, string, string, string];
+  note: string;
+}
+
+const BIT_WEIGHTS = [128, 64, 32, 16, 8, 4, 2, 1] as const;
+const CIDR_EXPLORER_PRESETS = [0, 8, 16, 24, 25, 26, 27, 28, 29, 30, 31, 32] as const;
+
+function computeCidrExplorerInfo(rawPrefix: number): CidrExplorerInfo {
+  const prefix = Math.max(0, Math.min(32, Math.round(rawPrefix)));
+  const hostBits = 32 - prefix;
+  const maskInt = prefix === 0 ? 0 : (0xffffffff << hostBits) >>> 0;
+  const maskOctets: [number, number, number, number] = [
+    (maskInt >>> 24) & 255,
+    (maskInt >>> 16) & 255,
+    (maskInt >>> 8) & 255,
+    maskInt & 255,
+  ];
+  const maskStr = maskOctets.join(".");
+  const maskBinDotted = maskOctets.map(to8BitBinary).join(".");
+  const totalCount = Math.pow(2, hostBits);
+  const totalStr = totalCount.toLocaleString("en-US");
+
+  let usableStr: string;
+  let formulaStr: string;
+  let ruleSummary: string;
+  if (prefix === 0) {
+    usableStr = "Default Route";
+    formulaStr = "0.0.0.0/0 (All IPv4)";
+    ruleSummary = "Catch-all Default Route";
+  } else if (prefix === 32) {
+    usableStr = "1 (Host Route)";
+    formulaStr = "2⁰ = 1 exact IP";
+    ruleSummary = "Single IPv4 Host (/32)";
+  } else if (prefix === 31) {
+    usableStr = "2 (RFC 3021 P2P)";
+    formulaStr = "2¹ = 2 P2P IPs";
+    ruleSummary = "RFC 3021 Point-to-Point";
+  } else {
+    usableStr = (totalCount - 2).toLocaleString("en-US");
+    formulaStr = `${totalStr} − 2 = ${usableStr}`;
+    ruleSummary = `2^${hostBits} − 2 = ${usableStr} hosts`;
+  }
+
+  let baseInt: number;
+  if (prefix === 0) {
+    baseInt = 0; // 0.0.0.0
+  } else if (prefix <= 15) {
+    baseInt = (10 << 24) >>> 0; // 10.0.0.0
+  } else if (prefix <= 23) {
+    baseInt = ((172 << 24) | (16 << 16)) >>> 0; // 172.16.0.0
+  } else if (prefix <= 31) {
+    baseInt = ((192 << 24) | (168 << 16) | (1 << 8)) >>> 0; // 192.168.1.0
+  } else {
+    baseInt = ((192 << 24) | (168 << 16) | (1 << 8) | 10) >>> 0; // 192.168.1.10
+  }
+
+  const netInt = (baseInt & maskInt) >>> 0;
+  const bcastInt = (netInt | (~maskInt >>> 0)) >>> 0;
+  const exampleIp = intToIp(baseInt);
+  const netIp = intToIp(netInt);
+  const bcastIp = intToIp(bcastInt);
+
+  let usableRange: string;
+  if (prefix === 0) {
+    usableRange = "0.0.0.0 – 255.255.255.255";
+  } else if (prefix === 32) {
+    usableRange = `${exampleIp} only`;
+  } else if (prefix === 31) {
+    usableRange = `${netIp} & ${bcastIp}`;
+  } else {
+    usableRange = `${intToIp((netInt + 1) >>> 0)} – ${intToIp((bcastInt - 1) >>> 0)}`;
+  }
+
+  const octetSums = [0, 1, 2, 3].map((oIdx) => {
+    const ones = Math.max(0, Math.min(8, prefix - oIdx * 8));
+    if (ones === 8) return "All 8 bits = 255";
+    if (ones === 0) return "0 bits = 0";
+    const terms = BIT_WEIGHTS.slice(0, ones);
+    return `${terms.join("+")} = ${maskOctets[oIdx]}`;
+  }) as [string, string, string, string];
+
+  const splitOctetIdx = prefix > 0 && prefix < 32 && prefix % 8 !== 0 ? Math.floor(prefix / 8) : -1;
+  const blockSize = splitOctetIdx >= 0 ? 256 - maskOctets[splitOctetIdx]! : null;
+
+  let note: string;
+  if (prefix === 0) {
+    note = "0.0.0.0/0 matches all IPv4 addresses (ISP default gateway route).";
+  } else if (prefix === 8) {
+    note = "1st octet fixed — huge Class A / enterprise private block (10.0.0.0/8).";
+  } else if (prefix === 16) {
+    note = "First 2 octets fixed — typical Cloud VPC address block (65,534 hosts).";
+  } else if (prefix === 24) {
+    note = "First 3 octets fixed — standard home, office LAN & cloud tier subnet.";
+  } else if (prefix === 30) {
+    note = "Block size 4 — classic 2-usable-host WAN router-to-router link.";
+  } else if (prefix === 31) {
+    note = "RFC 3021 P2P link — both addresses (.0 & .1) usable without broadcast.";
+  } else if (prefix === 32) {
+    note = "All 32 bits fixed — identifies a single host interface route.";
+  } else if (blockSize !== null) {
+    note = `Octet ${splitOctetIdx + 1} block size: 256 − ${maskOctets[splitOctetIdx]} = ${blockSize} addresses per subnet.`;
+  } else {
+    note = `${prefix} Network bits fixed; ${hostBits} Host bits available per subnet.`;
+  }
+
+  return {
+    prefix,
+    maskOctets,
+    maskStr,
+    maskBinDotted,
+    netBits: prefix,
+    hostBits,
+    totalCount,
+    totalStr,
+    usableStr,
+    formulaStr,
+    exampleIp,
+    netIp,
+    bcastIp,
+    usableRange,
+    ruleSummary,
+    octetSums,
+    note,
+  };
+}
+
+const S5_PANEL_START_X = 3244;
+const S5_PANEL_Y = 66;
+const S5_PANEL_W = 222;
+const S5_PANEL_H = 92;
+const S5_PANEL_STEP = 240;
+const S5_CUBOID_W = 58;
+const S5_CUBOID_D = 58;
+const S5_CUBOID_H = 15;
+const S5_CUBOID_SCREEN_Y = 250;
+
+const S5_CUBOID_LAYOUT = [0, 1, 2, 3].map((octIdx) => {
+  const panelX = S5_PANEL_START_X + octIdx * S5_PANEL_STEP;
+  const panelCx = panelX + S5_PANEL_W / 2;
+  const [isoCx, isoCy] = isoFromScreen(panelCx, S5_CUBOID_SCREEN_Y);
+  return {
+    octIdx,
+    panelX,
+    panelCx,
+    boxX: isoCx - S5_CUBOID_W / 2,
+    boxY: isoCy - S5_CUBOID_D / 2,
+  };
+});
+
+function computeS5BoundaryX(prefix: number): number {
+  const clamped = Math.max(0, Math.min(32, prefix));
+  if (clamped === 0) return S5_PANEL_START_X + 6;
+  if (clamped === 32) return S5_PANEL_START_X + 3 * S5_PANEL_STEP + S5_PANEL_W - 6;
+  const octIdx = Math.floor(clamped / 8);
+  const bitInOct = clamped % 8;
+  if (bitInOct === 0) {
+    // Clean midpoint in the gap between octet octIdx - 1 and octIdx
+    return S5_PANEL_START_X + (octIdx - 1) * S5_PANEL_STEP + S5_PANEL_W + 9;
+  }
+  const panelX = S5_PANEL_START_X + octIdx * S5_PANEL_STEP;
+  return panelX + 9 + bitInOct * 26 - 1.5;
+}
 
 function parseViewBox(vb: string): [number, number, number, number] {
   const nums = vb.split(/\s+/).map(Number);
@@ -637,6 +846,10 @@ export default function DnsResolverDiagram({
   const [cidrHostOverride, setCidrHostOverride] = useState<number | null>(null);
   const [cidrHostRingKey, setCidrHostRingKey] = useState(0);
   const [cidrConstLockPulse, setCidrConstLockPulse] = useState(false);
+
+  // Stage 5 (Step 6: CIDR Prefix & 32-Bit Subnet Mask Explorer /0–/32)
+  const [explorerPrefix, setExplorerPrefix] = useState<number>(24);
+  const [explorerReady, setExplorerReady] = useState<boolean>(stage === 5);
 
   const [dotT, setDotT] = useState(0);
   const [cycle, setCycle] = useState<PacketCycle>("request");
@@ -716,6 +929,10 @@ export default function DnsResolverDiagram({
       setCidrRightReady(false);
       setCidrSummaryReady(false);
       setCidrHostOverride(null);
+    }
+
+    if (stage !== 5) {
+      setExplorerReady(false);
     }
 
     if (stage === 0) {
@@ -853,6 +1070,26 @@ export default function DnsResolverDiagram({
       }, 1550);
 
       timers.push(tArrows, tRight, tTick1, tTick2, tTick3, tSummary);
+    } else if (stage === 5) {
+      // Stage 5 (Step 6): Keep earlier left stages intact while revealing the /0–/32 Subnet Mask Explorer
+      setServerLanded(true);
+      setConnectionActive(true);
+      setBridgeVisible(true);
+      setRevealedOctets(4);
+      setBraceVisible(true);
+      setBinaryCardVisible(true);
+      setTotalBitsCardVisible(true);
+      onOctetRevealRef.current?.(4);
+
+      setExplorerPrefix(24);
+      setExplorerReady(false);
+      playSound("whoosh");
+
+      const tExplorer = window.setTimeout(() => {
+        setExplorerReady(true);
+        playSound("complete");
+      }, 420);
+      timers.push(tExplorer);
     }
 
     return () => timers.forEach((id) => window.clearTimeout(id));
@@ -1168,6 +1405,17 @@ export default function DnsResolverDiagram({
     0,
   );
 
+  // Stage 5 (Step 6: /0–/32 Prefix & Subnet Mask Explorer) Computed Values
+  const s5Info = computeCidrExplorerInfo(explorerPrefix);
+  const s5BoundaryX = computeS5BoundaryX(explorerPrefix);
+  const handleSelectExplorerPrefix = (next: number) => {
+    demo.dismiss();
+    const clamped = Math.max(0, Math.min(32, Math.round(next)));
+    if (clamped === explorerPrefix) return;
+    setExplorerPrefix(clamped);
+    playSound("toggle");
+  };
+
   return (
     <div
       ref={camera.containerRef}
@@ -1178,7 +1426,7 @@ export default function DnsResolverDiagram({
     >
     <Plate
       {...demo.plate}
-      fig={`Step ${stage + 1} of 5`}
+      fig={`Step ${stage + 1} of 6`}
       name={
         stage === 0
           ? "1. Client Laptop Endpoint"
@@ -1188,13 +1436,15 @@ export default function DnsResolverDiagram({
               ? "3. Four IPv4 Octet Cuboids & Binary"
               : stage === 3
                 ? "4. Complete 32-Bit Binary Representation & Total Bits"
-                : "5. CIDR Notation — Network Prefix + Host Identifier"
+                : stage === 4
+                  ? "5. CIDR Notation — Network Prefix + Host Identifier"
+                  : "6. CIDR Prefixes (/0–/32) & 32-Bit Subnet Mask Explorer"
       }
       viewBox={camera.viewBox}
       className="fig-dns-scene fig-security-key fig-firewall-rack"
       data-unlocked={isGreenResponse}
       data-blocked={isGreenResponse}
-      label={`Step ${stage + 1} of 5: Interactive isometric DNS resolution, IPv4 octet cuboids, 32-bit binary representation, and CIDR notation (${stage === 4 ? `${cidrProfile.ip}${cidrProfile.suffix}` : `${target.domain} · ${target.ip}`}).`}
+      label={`Step ${stage + 1} of 6: Interactive isometric DNS resolution, IPv4 octet cuboids, 32-bit binary representation, and CIDR explorer (${stage === 5 ? `${s5Info.exampleIp}/${s5Info.prefix}` : stage === 4 ? `${cidrProfile.ip}${cidrProfile.suffix}` : `${target.domain} · ${target.ip}`}).`}
     >
       <IsoGridBackground viewBox={camera.viewBox} />
       <g ref={demo.ref}>
@@ -3082,9 +3332,527 @@ export default function DnsResolverDiagram({
           </g>
         )}
 
+        {/* =================================================================
+            PART 7: STAGE 5 (STEP 6) — CIDR PREFIXES (/0–/32) & 32-BIT SUBNET MASK EXPLORER
+            Interactive 4 Octet Bit Panels + Moving Boundary + 3D Mask Cuboids + Breakdown Bar!
+           ================================================================= */}
+        {stage === 5 && (
+          <g key="stage-5-cidr-explorer">
+            {/* 1. Four Interactive 8-Bit Octet Panels (Bit Weights 128..1 + Clickable Bit Tiles) */}
+            {S5_CUBOID_LAYOUT.map(({ octIdx, panelX, panelCx, boxX, boxY }) => {
+              const maskVal = s5Info.maskOctets[octIdx]!;
+              const isFullNet = maskVal === 255;
+              const isSplit = maskVal > 0 && maskVal < 255;
+              const cuboidCls = isFullNet
+                ? "octet-cuboid-0"
+                : isSplit
+                  ? "octet-cuboid-3"
+                  : "octet-cuboid-1";
+              const dropPath = `M ${panelCx} ${S5_PANEL_Y + S5_PANEL_H + 4} L ${panelCx} 206`;
+              const octetPreset = (octIdx + 1) * 8;
+
+              return (
+                <g key={`s5-octet-group-${octIdx}`}>
+                  {/* Top Octet Bit Panel */}
+                  <g transform={`translate(${panelX}, ${S5_PANEL_Y})`}>
+                    <g
+                      className="animate-pill-pop"
+                      style={{ animationDelay: `${octIdx * 75}ms` }}
+                    >
+                      <rect
+                        x={2.5}
+                        y={3.5}
+                        width={S5_PANEL_W}
+                        height={S5_PANEL_H}
+                        rx={8}
+                        fill="#1e1b18"
+                        opacity={0.14}
+                      />
+                      <rect
+                        x={0}
+                        y={0}
+                        width={S5_PANEL_W}
+                        height={S5_PANEL_H}
+                        rx={8}
+                        fill="#f6ebd1"
+                        stroke={isSplit ? "#1d4ed8" : "#1e1b18"}
+                        strokeWidth={isSplit ? 2 : 1.5}
+                      />
+
+                      {/* Panel Header: Octet Title + Decimal Value Badge */}
+                      <text
+                        x={12}
+                        y={18}
+                        fill="#1e1b18"
+                        fontSize={10.8}
+                        fontWeight={800}
+                        fontFamily="'Space Grotesk', sans-serif"
+                      >
+                        {`Octet ${octIdx + 1}`}
+                      </text>
+                      <rect
+                        x={S5_PANEL_W - 60}
+                        y={6}
+                        width={50}
+                        height={17}
+                        rx={5}
+                        fill={
+                          isFullNet
+                            ? "#cfe0f5"
+                            : isSplit
+                              ? "#fef3c7"
+                              : "#d1fae5"
+                        }
+                        stroke="#1e1b18"
+                        strokeWidth={1}
+                      />
+                      <text
+                        x={S5_PANEL_W - 35}
+                        y={18}
+                        textAnchor="middle"
+                        fill="#111111"
+                        fontSize={10}
+                        fontWeight={800}
+                        fontFamily="'DM Mono', monospace"
+                      >
+                        {`= ${maskVal}`}
+                      </text>
+
+                      {/* 8 Bit Weights (128 .. 1) + Interactive Clickable Bit Tiles (1 / 0) */}
+                      {BIT_WEIGHTS.map((weight, bIdx) => {
+                        const globalBit = octIdx * 8 + bIdx;
+                        const isOne = globalBit < explorerPrefix;
+                        const bx = 9 + bIdx * 26;
+                        return (
+                          <g
+                            key={`bit-${globalBit}`}
+                            transform={`translate(${bx}, 27)`}
+                            style={{ cursor: "pointer" }}
+                            onClick={() => {
+                              const nextP =
+                                globalBit === 0 && explorerPrefix === 1
+                                  ? 0
+                                  : globalBit + 1;
+                              handleSelectExplorerPrefix(nextP);
+                            }}
+                          >
+                            <text
+                              x={11.5}
+                              y={11}
+                              textAnchor="middle"
+                              fill={isOne ? "#1d4ed8" : "#6e675b"}
+                              fontSize={7.8}
+                              fontWeight={isOne ? 800 : 600}
+                              fontFamily="'DM Mono', monospace"
+                            >
+                              {weight}
+                            </text>
+                            <rect
+                              x={0}
+                              y={17}
+                              width={23}
+                              height={35}
+                              rx={4.5}
+                              fill={isOne ? "#3b82f6" : "#bbf7d0"}
+                              stroke={isOne ? "#1e3a8a" : "#15803d"}
+                              strokeWidth={1.2}
+                            />
+                            <text
+                              x={11.5}
+                              y={39.5}
+                              textAnchor="middle"
+                              fill={isOne ? "#ffffff" : "#14532d"}
+                              fontSize={12}
+                              fontWeight={800}
+                              fontFamily="'DM Mono', monospace"
+                            >
+                              {isOne ? "1" : "0"}
+                            </text>
+                          </g>
+                        );
+                      })}
+                    </g>
+                  </g>
+
+                  {/* Straight Vertical Drop Arrow -> 3D Subnet Mask Cuboid */}
+                  <g>
+                    <path
+                      d={dropPath}
+                      fill="none"
+                      stroke={isFullNet || isSplit ? "#1d4ed8" : "var(--ink, #1e1b18)"}
+                      strokeWidth={isSplit ? 2.4 : 1.9}
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d={`M ${panelCx} 210 L ${panelCx - 4.4} 201.5 L ${panelCx} 203.2 L ${panelCx + 4.4} 201.5 Z`}
+                      fill={isFullNet || isSplit ? "#1d4ed8" : "var(--ink, #1e1b18)"}
+                    />
+                    <g>
+                      <circle
+                        r={3.1}
+                        fill={isFullNet || isSplit ? "#3b82f6" : "#10b981"}
+                        stroke="#ffffff"
+                        strokeWidth={1}
+                      />
+                      <animateMotion
+                        dur="2.2s"
+                        begin={`${octIdx * 0.35}s`}
+                        repeatCount="indefinite"
+                        path={dropPath}
+                      />
+                    </g>
+
+                    {/* Weight Sum Pill on Split Boundary Octets (e.g. 128+64 = 192) */}
+                    {isSplit && (
+                      <g transform={`translate(${panelCx}, 182)`}>
+                        <rect
+                          x={-56}
+                          y={-10}
+                          width={112}
+                          height={20}
+                          rx={6}
+                          fill="#fef3c7"
+                          stroke="#b45309"
+                          strokeWidth={1.2}
+                        />
+                        <text
+                          x={0}
+                          y={3.5}
+                          textAnchor="middle"
+                          fill="#78350f"
+                          fontSize={8.8}
+                          fontWeight={800}
+                          fontFamily="'DM Mono', monospace"
+                        >
+                          {s5Info.octetSums[octIdx]}
+                        </text>
+                      </g>
+                    )}
+                  </g>
+
+                  {/* Aligned 3D Isometric Subnet Mask Octet Cuboid */}
+                  <g
+                    className="animate-cuboid-drop"
+                    style={{ animationDelay: `${160 + octIdx * 80}ms` }}
+                  >
+                    <Press
+                      label={`Subnet Mask Octet ${octIdx + 1}: ${maskVal} (${s5Info.octetSums[octIdx]}) — click for /${octetPreset}`}
+                      onPress={() => handleSelectExplorerPrefix(octetPreset)}
+                      data-hot={isSplit}
+                      className={cuboidCls}
+                    >
+                      <g>
+                        <Box
+                          x={boxX}
+                          y={boxY}
+                          z={isSplit ? 7 : isFullNet ? 3 : 0}
+                          w={S5_CUBOID_W}
+                          d={S5_CUBOID_D}
+                          h={S5_CUBOID_H}
+                          r={9}
+                          top={
+                            <>
+                              <rect
+                                className="ik-detail"
+                                x={4.5}
+                                y={4.5}
+                                width={S5_CUBOID_W - 9}
+                                height={S5_CUBOID_D - 9}
+                                rx={6}
+                                opacity={0.55}
+                              />
+                              <text
+                                x={S5_CUBOID_W / 2}
+                                y={S5_CUBOID_D / 2 + 5.5}
+                                textAnchor="middle"
+                                fill="#111827"
+                                fontSize={17}
+                                fontWeight={800}
+                                fontFamily="'Space Grotesk', sans-serif"
+                              >
+                                {maskVal}
+                              </text>
+                            </>
+                          }
+                        />
+                      </g>
+                    </Press>
+                  </g>
+                </g>
+              );
+            })}
+
+            {/* 2. Live Animated Vertical CIDR Boundary Marker (/<prefix>) */}
+            <g
+              transform={`translate(${s5BoundaryX.toFixed(1)}, 0)`}
+              style={{ transition: "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)" }}
+              pointerEvents="none"
+            >
+              <line
+                x1={0}
+                y1={56}
+                x2={0}
+                y2={172}
+                stroke="#ef4444"
+                strokeWidth={2.6}
+                strokeDasharray="5 4"
+                strokeLinecap="round"
+              />
+              <rect
+                x={-22}
+                y={36}
+                width={44}
+                height={21}
+                rx={6}
+                fill="#fc7b77"
+                stroke="#1e1b18"
+                strokeWidth={1.3}
+              />
+              <text
+                x={0}
+                y={50}
+                textAnchor="middle"
+                fill="#111111"
+                fontSize={11.5}
+                fontWeight={800}
+                fontFamily="'DM Mono', monospace"
+              >
+                {`/${explorerPrefix}`}
+              </text>
+            </g>
+
+            {/* 3. Bottom Address Breakdown Summary Strip (Outer translate wraps inner animate-card-slide!) */}
+            <g transform={`translate(${S5_PANEL_START_X}, 314)`}>
+              <g className="animate-card-slide">
+                <rect
+                  x={3}
+                  y={4}
+                  width={942}
+                  height={62}
+                  rx={8}
+                  fill="#1e1b18"
+                  opacity={0.14}
+                />
+                <rect
+                  x={0}
+                  y={0}
+                  width={942}
+                  height={62}
+                  rx={8}
+                  fill="#f6ebd1"
+                  stroke="#1e1b18"
+                  strokeWidth={1.6}
+                />
+
+                {[
+                  {
+                    label: explorerPrefix === 0 ? "DEFAULT ROUTE" : "NETWORK ID",
+                    val: explorerPrefix === 0 ? "0.0.0.0/0" : s5Info.netIp,
+                    tint: "#dbeafe",
+                    accent: "#1d4ed8",
+                  },
+                  {
+                    label: "USABLE HOST RANGE",
+                    val: s5Info.usableRange,
+                    tint: "#d1fae5",
+                    accent: "#047857",
+                  },
+                  {
+                    label: "BROADCAST ADDRESS",
+                    val: s5Info.bcastIp,
+                    tint: "#fee2e2",
+                    accent: "#b91c1c",
+                  },
+                  {
+                    label: "USABLE FORMULA",
+                    val: s5Info.ruleSummary,
+                    tint: "#e7bfd7",
+                    accent: "#1e1b18",
+                  },
+                ].map((col, cIdx) => {
+                  const cx = 12 + cIdx * 231;
+                  return (
+                    <g key={`s5-col-${cIdx}`} transform={`translate(${cx}, 9)`}>
+                      <rect
+                        x={0}
+                        y={0}
+                        width={220}
+                        height={18}
+                        rx={4}
+                        fill={col.tint}
+                        stroke="#1e1b18"
+                        strokeWidth={0.9}
+                      />
+                      <text
+                        x={110}
+                        y={12.5}
+                        textAnchor="middle"
+                        fill={col.accent}
+                        fontSize={8.5}
+                        fontWeight={800}
+                        letterSpacing="0.04em"
+                        fontFamily="'Space Grotesk', sans-serif"
+                      >
+                        {col.label}
+                      </text>
+                      <text
+                        x={110}
+                        y={37}
+                        textAnchor="middle"
+                        fill="#111111"
+                        fontSize={10.8}
+                        fontWeight={800}
+                        fontFamily="'DM Mono', monospace"
+                      >
+                        {col.val}
+                      </text>
+                    </g>
+                  );
+                })}
+              </g>
+            </g>
+          </g>
+        )}
+
         {stage < 4 && <Cursor at={L_DISC_TOP} phase={demo.phase} />}
       </g>
     </Plate>
+
+    {stage === 5 && explorerReady && (
+      <div className="cidr-screen-rail">
+        <div
+          key={`explorer-info-${explorerPrefix}`}
+          className="stage-screen-card cidr-info-card"
+          role="region"
+          aria-label={`CIDR /${explorerPrefix} Subnet Mask Inspector`}
+        >
+          <div className="cidr-info-card__mask">
+            <div className="cidr-info-card__mask-title">
+              <b>CIDR /{s5Info.prefix}</b> · Mask {s5Info.maskStr}
+            </div>
+            <div className="cidr-info-card__mask-bin">
+              {s5Info.maskBinDotted}
+            </div>
+          </div>
+
+          <div className="cidr-info-card__body">
+            <div className="cidr-bits-bar">
+              <div className="cidr-bits-bar__labels">
+                <span className="is-net">{s5Info.netBits} Net Bits (1s)</span>
+                <span className="is-host">{s5Info.hostBits} Host Bits (0s)</span>
+              </div>
+              <div className="cidr-bits-bar__track">
+                <div
+                  className="cidr-bits-bar__net"
+                  style={{ width: `${(s5Info.netBits / 32) * 100}%` }}
+                />
+                <div
+                  className="cidr-bits-bar__host"
+                  style={{ width: `${(s5Info.hostBits / 32) * 100}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="cidr-info-card__stats">
+              <div className="cidr-info-card__stat">
+                <svg
+                  className="cidr-info-card__icon"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <ellipse cx="12" cy="5.5" rx="7.5" ry="2.8" fill="#60a5fa" stroke="#1e3a8a" strokeWidth="1.3" />
+                  <path d="M4.5 5.5v4.5c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8V5.5" fill="#3b82f6" stroke="#1e3a8a" strokeWidth="1.3" />
+                  <path d="M4.5 10v4.5c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8V10" fill="#2563eb" stroke="#1e3a8a" strokeWidth="1.3" />
+                  <path d="M4.5 14.5v4c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8v-4" fill="#1d4ed8" stroke="#1e3a8a" strokeWidth="1.3" />
+                </svg>
+                <div className="cidr-info-card__stat-text">
+                  <div className="cidr-info-card__stat-label">
+                    Total IP Addresses:
+                  </div>
+                  <div className="cidr-info-card__stat-val">
+                    2<sup>{s5Info.hostBits}</sup> = {s5Info.totalStr}
+                  </div>
+                </div>
+              </div>
+
+              <div className="cidr-info-card__stat">
+                <svg
+                  className="cidr-info-card__icon"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <circle cx="9" cy="8.5" r="3.4" fill="#3b82f6" stroke="#1e3a8a" strokeWidth="1.1" />
+                  <path d="M3 19c0-3.1 2.7-5 6-5s6 1.9 6 5" fill="#2563eb" stroke="#1e3a8a" strokeWidth="1.1" strokeLinejoin="round" />
+                  <circle cx="16.2" cy="9" r="2.8" fill="#f59e0b" stroke="#92400e" strokeWidth="1.1" />
+                  <path d="M13 19c.2-2.6 2.2-4.2 4.6-4.2 2 0 3.7 1.3 3.9 4.2" fill="#d97706" stroke="#92400e" strokeWidth="1.1" strokeLinejoin="round" />
+                </svg>
+                <div className="cidr-info-card__stat-text">
+                  <div className="cidr-info-card__stat-label">
+                    Usable Host Addresses:
+                  </div>
+                  <div className="cidr-info-card__stat-val">
+                    {s5Info.formulaStr}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="cidr-info-card__range">
+              <div className="cidr-info-card__range-title">
+                Example Network Block:
+              </div>
+              <div className="cidr-info-card__range-val">
+                {s5Info.netIp} – {s5Info.bcastIp}
+              </div>
+              <div className="cidr-info-card__range-sub">
+                {s5Info.note}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div
+          className="stage-screen-card cidr-screen-card"
+          role="region"
+          aria-label="CIDR prefix slider and presets"
+        >
+          <div className="cidr-screen-card__banner">PREFIX /0 – /32</div>
+          <div className="cidr-slider-row">
+            <input
+              type="range"
+              min={0}
+              max={32}
+              step={1}
+              value={explorerPrefix}
+              aria-label="CIDR prefix length from /0 to /32"
+              className="cidr-slider"
+              onChange={(e) => handleSelectExplorerPrefix(Number(e.target.value))}
+            />
+            <span className="cidr-slider-val">{`/${explorerPrefix}`}</span>
+          </div>
+          <div
+            className="cidr-preset-grid"
+            role="group"
+            aria-label="Common CIDR prefix presets"
+          >
+            {CIDR_EXPLORER_PRESETS.map((p) => {
+              const isActive = explorerPrefix === p;
+              return (
+                <button
+                  key={`preset-${p}`}
+                  type="button"
+                  className={`cidr-screen-card__btn cidr-preset-btn${isActive ? " is-active" : ""}`}
+                  aria-pressed={isActive}
+                  onClick={() => handleSelectExplorerPrefix(p)}
+                >
+                  {`/${p}`}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    )}
 
     {stage === 4 && cidrSummaryReady && (
       <div className="cidr-screen-rail">

@@ -11,8 +11,8 @@ export const SYLLABUS: SyllabusModule[] = [
         id: 'ip-address-structure',
         title: 'IP Fundamental',
         summary:
-          'From domain request to 32-bit IPv4 octet breakdown: follow DNS resolution, 4 octets (0–255), and binary conversion.',
-        minutes: 10,
+          'From domain request to 32-bit IPv4 & CIDR: DNS resolution, 4 octets (0–255), binary conversion, CIDR (/24, /16, /08), and interactive /0–/32 subnet masks.',
+        minutes: 15,
         level: 'Beginner',
         ready: true,
       },
@@ -20,8 +20,8 @@ export const SYLLABUS: SyllabusModule[] = [
         id: 'lan-gateway-switch',
         title: 'Default Gateway, LAN (/24) & Switch',
         summary:
-          'Connect 5 hosts (.2–.6) to Default Gateway 192.168.142.1 (/24), then separate all 6 devices and drop a Central Network Switch.',
-        minutes: 12,
+          'Connect 5 hosts (.2–.6) to Default Gateway 192.168.142.1 (/24), drop a Central Switch, bridge LANs across a WAN, test LAN vs WAN offline, and carve a Cloud VPC (10.0.0.0/16 → /24).',
+        minutes: 18,
         level: 'Beginner',
         ready: true,
       },

@@ -5,8 +5,8 @@ const lanGatewaySwitchLesson: Lesson = {
   moduleId: 'ch1-ip-fundamentals',
   title: 'Default Gateway, LAN (/24) & Switch',
   summary:
-    'Build a 192.168.142.0/24 Local Area Network step-by-step: connect 5 hosts (.2–.6) to Default Gateway .1, then break links, separate all 6 devices, and drop a Central 8-Port Switch.',
-  minutes: 12,
+    'Build a 192.168.142.0/24 Local Area Network step-by-step: connect 5 hosts (.2–.6) to Default Gateway .1, drop a Central 8-Port Switch, bridge LANs across a WAN, prove LANs work offline, and carve a Cloud VPC (10.0.0.0/16 → /24).',
+  minutes: 18,
   level: 'Beginner',
   metrics: [
     { id: 'gateway', label: 'GATEWAY' },
@@ -27,6 +27,8 @@ const lanGatewaySwitchLesson: Lesson = {
     { text: 'Transitioning to a Central Network Switch star topology', step: 7 },
     { text: 'Why a LAN & Router operate locally even without an internet connection', step: 8 },
     { text: 'How a WAN (Wide Area Network) connects multiple separate LANs together', step: 9 },
+    { text: 'Prove LAN vs WAN: local Switch traffic keeps working even when the WAN / Internet link is cut', step: 10 },
+    { text: 'Carve a Cloud VPC block (10.0.0.0/16) into isolated /24 Public, App, and Database subnets', step: 11 },
   ],
   steps: [
     {
@@ -217,7 +219,7 @@ const lanGatewaySwitchLesson: Lesson = {
     },
     {
       short: 'WAN (LAN ↔ LAN)',
-      chapter: 'recap',
+      chapter: 'technique',
       title: 'WAN (Wide Area Network) — Connecting Separate LANs Across the World',
       body: [
         'When devices in one <b>LAN</b> (such as your home or branch office) need to communicate with devices in another <b>LAN</b> across a city, country, or continent, they connect through a <b>WAN (Wide Area Network)</b>.',
@@ -233,17 +235,73 @@ const lanGatewaySwitchLesson: Lesson = {
         '+ Added the central WAN (Wide Area Network) cloud',
         '+ Connected Left LAN ↔ WAN ↔ Right LAN with bidirectional cross-network packets',
       ],
-      takeaways: [
-        'A LAN (Local Area Network) connects hosts locally inside a home, office, or building—and works even without internet.',
-        'A Layer-2 Switch sits at the center of each LAN star topology, while the Default Gateway Router (.1) serves as the exit/entry door.',
-        'A WAN (Wide Area Network)—like the Internet—interconnects separate LANs across cities, countries, and continents.',
-      ],
       metrics: {
         gateway: { value: 'LAN 1 ↔ LAN 2', level: 'good' },
         subnet: { value: 'Multi-LAN', level: 'good' },
         hosts: { value: '12 Devices Total', level: 'good' },
         topology: { value: 'WAN Backbone', level: 'good' },
         status: { value: 'Interconnected', level: 'good' },
+      },
+      scene: { entities: [], links: [], flows: [], cards: [] },
+    },
+    {
+      short: 'LAN vs WAN Lab',
+      chapter: 'technique',
+      title: 'LAN vs WAN — Interactive Offline Lab',
+      body: [
+        'A <b>LAN</b> (<code>192.168.142.0/24</code>) connects nearby devices through your <b>Central Switch</b> at gigabit speed (&lt;1 ms) with <b>no internet required</b>. Internal frames between <b>Host-1 Laptop (.2)</b> and <b>Host-2 Printer (.3)</b> stay cleanly inside the Switch star topology.',
+        'A <b>WAN</b> (ISP backbone / Internet) links separate LANs across long distances via your <b>Default Gateway (.1)</b>. Severing the WAN cable isolates <code>LAN 2</code> remotely, yet everything inside <code>LAN 1</code> keeps running at full speed offline!',
+      ],
+      callout: {
+        kind: 'tip',
+        title: 'TRY CUTTING THE INTERNET!',
+        text: 'Click "Cut Internet (WAN Link)" in the right panel (or click the WAN link / cloud directly), then run Local Print (.2 → .3) vs WAN Ping (LAN 1 → LAN 2) to prove local LAN independence!',
+      },
+      changes: [
+        '⚡ Cut or restore the ISP / WAN backbone link interactively on the live topology',
+        '✓ Test Local Print (.2 → Switch → .3): succeeds locally even with WAN completely cut',
+        '✕ Test WAN Ping (LAN 1 → WAN → LAN 2): fails at the cut link until WAN is restored',
+      ],
+      metrics: {
+        gateway: { value: '192.168.142.1', level: 'good' },
+        subnet: { value: 'LAN vs WAN', level: 'good' },
+        hosts: { value: 'Local + Remote', level: 'good' },
+        topology: { value: 'Switch + WAN', level: 'good' },
+        status: { value: 'Offline Lab', level: 'good' },
+      },
+      scene: { entities: [], links: [], flows: [], cards: [] },
+    },
+    {
+      short: 'Cloud VPCs',
+      chapter: 'recap',
+      title: 'CIDR in Cloud Computing: Carving 10.0.0.0/16 into /24 Subnets',
+      body: [
+        'Cloud, DevOps, and backend engineers in AWS, GCP, and Azure apply these exact LAN and subnetting principles inside a <b>Virtual Private Cloud (VPC)</b>—starting with a large block like <code>10.0.0.0/16</code> (65,536 total IPv4 addresses = <b>256 possible /24 subnets</b>).',
+        'By borrowing the 3rd octet (<code>.1</code>, <code>.2</code>, <code>.3</code>), engineers carve isolated <code>/24</code> security tiers: <b>Public Subnet</b> (<code>10.0.1.0/24</code> for Internet-facing Load Balancers/IGW), <b>App Subnet</b> (<code>10.0.2.0/24</code> for private backend APIs), and <b>DB Subnet</b> (<code>10.0.3.0/24</code> isolated from direct Internet access)—leaving 253 free <code>/24</code> blocks for future growth.',
+      ],
+      callout: {
+        kind: 'tip',
+        title: 'WHY CARVE /16 INTO /24 TIERS?',
+        text: 'Click any tier (or slot in the 10.0.0.0/16 bar) and switch between "3-Tier Flow" and "Block DB Test" on the right panel to see how private /24 subnetting stops direct internet traffic from reaching your Database!',
+      },
+      changes: [
+        '+ Visualized carving 10.0.0.0/16 (65,536 IPs) into 3 × /24 tiers + 253 free blocks',
+        '+ Added 3D isometric Public (.1), App (.2) & Database (.3) /24 subnet hardware tiers',
+        '+ Added interactive 3-Tier Flow vs Block DB Test simulation in the compact right rail',
+      ],
+      takeaways: [
+        'The Default Gateway (.1) is your LAN’s exit/entry door to other networks and the WAN, while the Central Switch forwards local traffic at Layer 2.',
+        'In a /24 subnet (255.255.255.0), all local devices share the same first 3 octets and change only the 4th host octet (.1–.254).',
+        'A LAN operates 100% independently without internet: devices still communicate locally through the Central Switch when the WAN drops.',
+        'A WAN (such as the Internet) bridges separate LANs across cities or continents through ISP backbone links.',
+        'Cloud VPCs apply the same CIDR rules to carve large blocks like 10.0.0.0/16 into isolated /24 Public, App, and Database tiers.',
+      ],
+      metrics: {
+        gateway: { value: 'IGW / NAT', level: 'good' },
+        subnet: { value: '10.0.0.0/16', level: 'good' },
+        hosts: { value: '3 × 254 (/24)', level: 'good' },
+        topology: { value: '3-Tier VPC', level: 'good' },
+        status: { value: 'Isolated DB', level: 'good' },
       },
       scene: { entities: [], links: [], flows: [], cards: [] },
     },
