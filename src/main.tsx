@@ -646,7 +646,7 @@ class NetTraceApp {
         this.reactStageRoot = createRoot(reactMount);
       }
 
-      const cidrStageNum = Math.max(0, Math.min(6, this.stepIdx)) as CidrStage;
+      const cidrStageNum = Math.max(0, Math.min(2, this.stepIdx)) as CidrStage;
       this.reactStageRoot.render(
         <NetworksHostsCidrDiagram
           key={`cidr-stage-${this.replayKey}`}

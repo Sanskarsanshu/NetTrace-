@@ -27,10 +27,10 @@ export const SYLLABUS: SyllabusModule[] = [
       },
       {
         id: 'networks-hosts-cidr',
-        title: 'Networks, Hosts, DHCP & CIDR',
+        title: 'Subnetting & Subnet Mask',
         summary:
-          'Understand Networks vs Hosts, DHCP (DORA), LAN vs WAN, Network & Host portions, CIDR slash notation (/24, /16, /0), 2^h − 2 math, and Cloud VPCs.',
-        minutes: 15,
+          'Find Subnet Masks from /0–/32, trace Same Network vs Different LAN vs Internet Routing, and verify Source vs Destination Network IDs with Bitwise AND (&).',
+        minutes: 16,
         level: 'Beginner',
         ready: true,
       },

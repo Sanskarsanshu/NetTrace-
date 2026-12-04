@@ -1,25 +1,45 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   Box,
-  Cursor,
   Plate,
   Press,
   playSound,
-  project,
-  Ripple,
-  Signal,
   useDemoTap,
-  type Vec3,
 } from "react-isokit";
+import {
+  IpCidrPill,
+  isoFromScreen,
+  RealLaptopStation,
+  RealPcRackStation,
+  RealPhoneStation,
+  RealPrinterStation,
+  RealRouterStation,
+  RealSwitchStation,
+  type HighlightTone,
+} from "@/components/ui/iso-hardware-stations";
 import {
   IsoGridBackground,
   useInteractiveSvgCamera,
 } from "@/lib/use-interactive-svg-camera";
 
-export type CidrStage = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+export type CidrStage = 0 | 1 | 2;
+
+const BIT_WEIGHTS = [128, 64, 32, 16, 8, 4, 2, 1] as const;
+const SUBNET_MASK_PRESETS = [
+  0, 8, 16, 24, 25, 26, 27, 28, 29, 30, 31, 32,
+] as const;
 
 function to8BitBinary(value: number): string {
   return Math.max(0, Math.min(255, value)).toString(2).padStart(8, "0");
+}
+
+function intToIp(n: number): string {
+  return [
+    (n >>> 24) & 255,
+    (n >>> 16) & 255,
+    (n >>> 8) & 255,
+    n & 255,
+  ].join(".");
 }
 
 function makeScreenViewBox(
@@ -27,8 +47,8 @@ function makeScreenViewBox(
   maxX: number,
   minY: number,
   maxY: number,
-  aspect = 2.15,
-  pad = 36,
+  aspect = 2.25,
+  pad = 18,
 ): string {
   const rawW = maxX - minX + pad * 2;
   const rawH = maxY - minY + pad * 2;
@@ -45,1479 +65,688 @@ function makeScreenViewBox(
   return `${(cx - w / 2).toFixed(2)} ${(cy - h / 2).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)}`;
 }
 
-/* ============================================================================
-   DATA TABLES FROM CURRICULUM: HOSTS, DORA, CIDR PREFIXES, CLOUD SUBNETS
-   ============================================================================ */
-export const NETWORK_HOSTS = [
-  {
-    id: "router",
-    role: "Router LAN",
-    name: "Wi-Fi Router",
-    ip: "192.168.1.1",
-    lastOctet: 1,
-  },
-  {
-    id: "phone",
-    role: "Host #1",
-    name: "Smartphone",
-    ip: "192.168.1.2",
-    lastOctet: 2,
-  },
-  {
-    id: "tablet",
-    role: "Host #2",
-    name: "Tablet",
-    ip: "192.168.1.3",
-    lastOctet: 3,
-  },
-  {
-    id: "laptop",
-    role: "Host #3",
-    name: "Laptop",
-    ip: "192.168.1.4",
-    lastOctet: 4,
-  },
-  {
-    id: "printer",
-    role: "Host #4",
-    name: "Printer",
-    ip: "192.168.1.5",
-    lastOctet: 5,
-  },
-] as const;
-
-export type DoraPhase = 0 | 1 | 2 | 3;
-
-export const DORA_STEPS = [
-  {
-    letter: "D",
-    name: "Discover",
-    dir: "out" as const,
-    color: "#f59e0b",
-    bg: "#fef3c7",
-    border: "#d97706",
-    msg: "DHCPDISCOVER → Who has an IP?",
-    detail: "Smartphone searches for an available DHCP server",
-  },
-  {
-    letter: "O",
-    name: "Offer",
-    dir: "in" as const,
-    color: "#0284c7",
-    bg: "#e0f2fe",
-    border: "#0284c7",
-    msg: "DHCPOFFER ← Try 192.168.1.2/24",
-    detail: "Router DHCP server offers an available IP address",
-  },
-  {
-    letter: "R",
-    name: "Request",
-    dir: "out" as const,
-    color: "#7c3aed",
-    bg: "#ede9fe",
-    border: "#7c3aed",
-    msg: "DHCPREQUEST → I'll take 192.168.1.2",
-    detail: "Smartphone requests the offered IP address",
-  },
-  {
-    letter: "A",
-    name: "Acknowledge",
-    dir: "in" as const,
-    color: "#10b981",
-    bg: "#d1fae5",
-    border: "#059669",
-    msg: "DHCPACK ← Lease Confirmed!",
-    detail: "DHCP server confirms IP, Mask, Gateway & DNS",
-  },
-] as const;
-
-export interface CidrPrefixEntry {
+interface SubnetMaskInfo {
   prefix: number;
-  cidr: string;
-  mask: string;
   maskOctets: [number, number, number, number];
+  maskStr: string;
+  maskBinDotted: string;
   netBits: number;
   hostBits: number;
   totalStr: string;
-  usableStr: string;
+  formulaStr: string;
+  octetSums: [string, string, string, string];
   note: string;
 }
 
-export const CIDR_PREFIX_TABLE: readonly CidrPrefixEntry[] = [
+function computeSubnetMaskInfo(prefix: number): SubnetMaskInfo {
+  const p = Math.max(0, Math.min(32, Math.round(prefix)));
+  const netBits = p;
+  const hostBits = 32 - p;
+  const maskInt = p === 0 ? 0 : (0xffffffff << (32 - p)) >>> 0;
+  const maskOctets: [number, number, number, number] = [
+    (maskInt >>> 24) & 255,
+    (maskInt >>> 16) & 255,
+    (maskInt >>> 8) & 255,
+    maskInt & 255,
+  ];
+  const maskStr = intToIp(maskInt);
+  const maskBinDotted = maskOctets.map(to8BitBinary).join(".");
+  const totalCount = 2 ** hostBits;
+  const totalStr = totalCount.toLocaleString("en-US");
+
+  let formulaStr: string;
+  if (p === 32) {
+    formulaStr = "1 Host Route (exact host)";
+  } else if (p === 31) {
+    formulaStr = "2 Usable (RFC 3021 P2P)";
+  } else if (p === 0) {
+    formulaStr = "All IPv4 (Default Route)";
+  } else {
+    formulaStr = `${totalStr} - 2 = ${(totalCount - 2).toLocaleString("en-US")}`;
+  }
+
+  const octetSums = maskOctets.map((val, octIdx) => {
+    if (val === 255) return "All 1s = 255";
+    if (val === 0) return "All 0s = 0";
+    const startBit = octIdx * 8;
+    const weights: number[] = [];
+    for (let b = 0; b < 8; b++) {
+      if (startBit + b < p) weights.push(BIT_WEIGHTS[b]!);
+    }
+    return `${weights.join("+")} = ${val}`;
+  }) as [string, string, string, string];
+
+  let note: string;
+  if (p === 0) {
+    note = "0.0.0.0/0 matches all IPs (Default Route to Internet)";
+  } else if (p === 8) {
+    note = "1st octet fixed (255.0.0.0) — massive Class A block";
+  } else if (p === 16) {
+    note = "First 2 octets fixed (255.255.0.0) — campus / Cloud VPC";
+  } else if (p === 24) {
+    note = "First 3 octets fixed (255.255.255.0) — standard LAN mask";
+  } else if (p === 25) {
+    note = "Borrows 1 bit (128) — splits /24 into two /25 subnets";
+  } else if (p === 26) {
+    note = "Borrows 2 bits (128+64=192) — 4 subnets × 62 hosts";
+  } else if (p === 27) {
+    note = "Borrows 3 bits (128+64+32=224) — 8 subnets × 30 hosts";
+  } else if (p === 28) {
+    note = "Borrows 4 bits (240) — 16 small subnets × 14 hosts";
+  } else if (p === 29) {
+    note = "Borrows 5 bits (248) — tiny 6-host routed links";
+  } else if (p === 30) {
+    note = "Borrows 6 bits (252) — classic 2-host P2P router link";
+  } else if (p === 31) {
+    note = "RFC 3021 P2P router link — no wasted broadcast IP";
+  } else if (p === 32) {
+    note = "Single exact host route (255.255.255.255)";
+  } else {
+    const splitOct = Math.min(3, Math.floor(p / 8));
+    note = `Active bits in Octet ${splitOct + 1}: ${octetSums[splitOct]}`;
+  }
+
+  return {
+    prefix: p,
+    maskOctets,
+    maskStr,
+    maskBinDotted,
+    netBits,
+    hostBits,
+    totalStr,
+    formulaStr,
+    octetSums,
+    note,
+  };
+}
+
+const PANEL_START_X = 0;
+const PANEL_Y = 62;
+const PANEL_W = 222;
+const PANEL_H = 92;
+const PANEL_STEP = 240;
+const CUBOID_W = 58;
+const CUBOID_D = 58;
+const CUBOID_H = 15;
+const CUBOID_SCREEN_Y = 244;
+
+const CUBOID_LAYOUT = [0, 1, 2, 3].map((octIdx) => {
+  const panelX = PANEL_START_X + octIdx * PANEL_STEP;
+  const panelCx = panelX + PANEL_W / 2;
+  const [isoCx, isoCy] = isoFromScreen(panelCx, CUBOID_SCREEN_Y);
+  return {
+    octIdx,
+    panelX,
+    panelCx,
+    boxX: isoCx - CUBOID_W / 2,
+    boxY: isoCy - CUBOID_D / 2,
+  };
+});
+
+function computeBoundaryX(prefix: number): number {
+  const clamped = Math.max(0, Math.min(32, prefix));
+  if (clamped === 0) return PANEL_START_X + 6;
+  if (clamped === 32) return PANEL_START_X + 3 * PANEL_STEP + PANEL_W - 6;
+  const octIdx = Math.floor(clamped / 8);
+  const bitInOct = clamped % 8;
+  if (bitInOct === 0) {
+    return PANEL_START_X + (octIdx - 1) * PANEL_STEP + PANEL_W + 9;
+  }
+  const panelX = PANEL_START_X + octIdx * PANEL_STEP;
+  return panelX + 9 + bitInOct * 26 - 1.5;
+}
+
+// Stage 2 (Step 3): Bitwise AND Subnetting Helpers
+const AND_START_X = 174;
+const AND_PANEL_W = 192;
+const AND_PANEL_STEP = 204;
+const AND_MASK_PRESETS = [8, 16, 24, 25, 26] as const;
+
+function computeAndBoundaryX(prefix: number): number {
+  const clamped = Math.max(0, Math.min(32, prefix));
+  if (clamped === 0) return AND_START_X + 6;
+  if (clamped === 32) return AND_START_X + 3 * AND_PANEL_STEP + AND_PANEL_W - 6;
+  const octIdx = Math.floor(clamped / 8);
+  const bitInOct = clamped % 8;
+  if (bitInOct === 0) {
+    return AND_START_X + (octIdx - 1) * AND_PANEL_STEP + AND_PANEL_W + 6;
+  }
+  return AND_START_X + octIdx * AND_PANEL_STEP + 13 + bitInOct * 21 - 1.5;
+}
+
+function parseIpOctets(ip: string): [number, number, number, number] {
+  const parts = ip.split(".").map((s) => Math.max(0, Math.min(255, parseInt(s, 10) || 0)));
+  return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0, parts[3] ?? 0];
+}
+
+function computeBitwiseAnd(ip: string, prefix: number) {
+  const p = Math.max(0, Math.min(32, Math.round(prefix)));
+  const ipOctets = parseIpOctets(ip);
+  const ipInt =
+    ((ipOctets[0] << 24) |
+      (ipOctets[1] << 16) |
+      (ipOctets[2] << 8) |
+      ipOctets[3]) >>>
+    0;
+  const maskInt = p === 0 ? 0 : (0xffffffff << (32 - p)) >>> 0;
+  const hostMaskInt = (~maskInt) >>> 0;
+  const netInt = (ipInt & maskInt) >>> 0;
+  const hostInt = (ipInt & hostMaskInt) >>> 0;
+  const netOctets: [number, number, number, number] = [
+    (netInt >>> 24) & 255,
+    (netInt >>> 16) & 255,
+    (netInt >>> 8) & 255,
+    netInt & 255,
+  ];
+  const hostOctets: [number, number, number, number] = [
+    (hostInt >>> 24) & 255,
+    (hostInt >>> 16) & 255,
+    (hostInt >>> 8) & 255,
+    hostInt & 255,
+  ];
+  return {
+    prefix: p,
+    ipOctets,
+    netOctets,
+    hostOctets,
+    netInt,
+    hostInt,
+    netStr: intToIp(netInt),
+    netBinDotted: netOctets.map(to8BitBinary).join("."),
+    hostBinDotted: hostOctets.map(to8BitBinary).join("."),
+    hostStr: hostInt.toLocaleString("en-US"),
+  };
+}
+
+function buildCurlyBracePath(
+  x0: number,
+  x1: number,
+  yTop: number,
+  yTip: number,
+): string {
+  const w = x1 - x0;
+  const mid = (x0 + x1) / 2;
+  const yMid = (yTop + yTip) / 2;
+  const r = Math.min(10, Math.max(4, w * 0.08));
+  return [
+    `M ${x0} ${yTop}`,
+    `Q ${x0} ${yMid} ${x0 + r} ${yMid}`,
+    `L ${mid - r} ${yMid}`,
+    `Q ${mid} ${yMid} ${mid} ${yTip}`,
+    `Q ${mid} ${yMid} ${mid + r} ${yMid}`,
+    `L ${x1 - r} ${yMid}`,
+    `Q ${x1} ${yMid} ${x1} ${yTop}`,
+  ].join(" ");
+}
+
+// Stage 1 (Step 2): Scenario ViewBoxes, Present Devices & Dynamic Trace Solver
+type RouteScenarioId = 0 | 1 | 2;
+
+const SCENARIO_VIEWBOXES: Record<RouteScenarioId, string> = {
+  0: makeScreenViewBox(-660, 860, -345, 575, 2.05, 42),
+  1: makeScreenViewBox(-1140, 1340, -380, 825, 2.05, 42),
+  2: makeScreenViewBox(-1135, 1680, -380, 650, 2.05, 42),
+};
+
+const STAGE_VIEWBOXES: Record<CidrStage, string> = {
+  0: makeScreenViewBox(-20, 1375, 34, 442, 2.25, 18),
+  1: SCENARIO_VIEWBOXES[0],
+  2: makeScreenViewBox(-18, 1360, 8, 554, 2.25, 16),
+};
+
+interface ScenarioNodeDef {
+  id: string;
+  label: string;
+  title: string;
+  ip: string;
+  cidr: string;
+  subnet: string;
+  groupLabel: string;
+  kind: "router" | "laptop" | "phone" | "printer" | "pc" | "ec2";
+  sx: number;
+  sy: number;
+  pillOffset: [number, number];
+  switchId: "sw1" | "sw2" | "wan";
+  clipSuffix?: string;
+}
+
+const S0_NODES: readonly ScenarioNodeDef[] = [
   {
-    prefix: 0,
-    cidr: "/0",
-    mask: "0.0.0.0",
-    maskOctets: [0, 0, 0, 0],
-    netBits: 0,
-    hostBits: 32,
-    totalStr: "4,294,967,296",
-    usableStr: "Default Route (0.0.0.0/0)",
-    note: "Zero fixed prefix bits — catch-all default route to ISP / Internet",
-  },
-  {
-    prefix: 8,
-    cidr: "/8",
-    mask: "255.0.0.0",
-    maskOctets: [255, 0, 0, 0],
-    netBits: 8,
-    hostBits: 24,
-    totalStr: "16,777,216",
-    usableStr: "16,777,214",
-    note: "1st octet fixed (e.g. 10.0.0.0/8 enterprise private block)",
-  },
-  {
-    prefix: 16,
-    cidr: "/16",
-    mask: "255.255.0.0",
-    maskOctets: [255, 255, 0, 0],
-    netBits: 16,
-    hostBits: 16,
-    totalStr: "65,536",
-    usableStr: "65,534",
-    note: "First 2 octets fixed (e.g. 10.0.0.0/16 Cloud VPC)",
-  },
-  {
-    prefix: 24,
+    id: "s0-router",
+    label: "192.168.142.1 (Gateway)",
+    title: "Default Gateway",
+    ip: "192.168.142.1",
     cidr: "/24",
-    mask: "255.255.255.0",
-    maskOctets: [255, 255, 255, 0],
-    netBits: 24,
-    hostBits: 8,
-    totalStr: "256",
-    usableStr: "254",
-    note: "First 3 octets fixed — standard home/office LAN & cloud subnet",
+    subnet: "192.168.142.0/24",
+    groupLabel: "LAN (192.168.142.0/24)",
+    kind: "router",
+    sx: 0,
+    sy: -145,
+    pillOffset: [0, -106],
+    switchId: "sw1",
   },
   {
-    prefix: 25,
-    cidr: "/25",
-    mask: "255.255.255.128",
-    maskOctets: [255, 255, 255, 128],
-    netBits: 25,
-    hostBits: 7,
-    totalStr: "128",
-    usableStr: "126",
-    note: "Splits a /24 in half (1 bit borrowed from 4th octet)",
+    id: "s0-lap1",
+    label: "192.168.142.2 (Host-1 Laptop)",
+    title: "Host - 1",
+    ip: "192.168.142.2",
+    cidr: "/24",
+    subnet: "192.168.142.0/24",
+    groupLabel: "LAN (192.168.142.0/24)",
+    kind: "laptop",
+    sx: 425,
+    sy: -45,
+    pillOffset: [0, 102],
+    switchId: "sw1",
+    clipSuffix: "s0-l1",
   },
   {
-    prefix: 26,
-    cidr: "/26",
-    mask: "255.255.255.192",
-    maskOctets: [255, 255, 255, 192],
-    netBits: 26,
-    hostBits: 6,
-    totalStr: "64",
-    usableStr: "62",
-    note: "Quarters a /24 into 4 subnets of 62 usable hosts",
+    id: "s0-phone",
+    label: "192.168.142.3 (Host-3 Phone)",
+    title: "Host - 3",
+    ip: "192.168.142.3",
+    cidr: "/24",
+    subnet: "192.168.142.0/24",
+    groupLabel: "LAN (192.168.142.0/24)",
+    kind: "phone",
+    sx: 425,
+    sy: 290,
+    pillOffset: [0, 96],
+    switchId: "sw1",
   },
   {
-    prefix: 27,
-    cidr: "/27",
-    mask: "255.255.255.224",
-    maskOctets: [255, 255, 255, 224],
-    netBits: 27,
-    hostBits: 5,
-    totalStr: "32",
-    usableStr: "30",
-    note: "Compact department or server cluster subnet",
+    id: "s0-printer",
+    label: "192.168.142.4 (Host-2 Printer)",
+    title: "Host - 2",
+    ip: "192.168.142.4",
+    cidr: "/24",
+    subnet: "192.168.142.0/24",
+    groupLabel: "LAN (192.168.142.0/24)",
+    kind: "printer",
+    sx: 0,
+    sy: 395,
+    pillOffset: [0, 112],
+    switchId: "sw1",
   },
   {
-    prefix: 28,
-    cidr: "/28",
-    mask: "255.255.255.240",
-    maskOctets: [255, 255, 255, 240],
-    netBits: 28,
-    hostBits: 4,
-    totalStr: "16",
-    usableStr: "14",
-    note: "Small DMZ or management appliance segment",
+    id: "s0-lap2",
+    label: "192.168.142.5 (Host-4 Laptop)",
+    title: "Host - 4",
+    ip: "192.168.142.5",
+    cidr: "/24",
+    subnet: "192.168.142.0/24",
+    groupLabel: "LAN (192.168.142.0/24)",
+    kind: "laptop",
+    sx: -425,
+    sy: 290,
+    pillOffset: [0, 96],
+    switchId: "sw1",
+    clipSuffix: "s0-l2",
   },
   {
-    prefix: 29,
-    cidr: "/29",
-    mask: "255.255.255.248",
-    maskOctets: [255, 255, 255, 248],
-    netBits: 29,
-    hostBits: 3,
-    totalStr: "8",
-    usableStr: "6",
-    note: "Tiny multi-router / HA firewall segment",
-  },
-  {
-    prefix: 30,
-    cidr: "/30",
-    mask: "255.255.255.252",
-    maskOctets: [255, 255, 255, 252],
-    netBits: 30,
-    hostBits: 2,
-    totalStr: "4",
-    usableStr: "2",
-    note: "Point-to-point WAN link between 2 routers",
+    id: "s0-pc",
+    label: "192.168.142.6 (Host-5 PC)",
+    title: "Host - 5",
+    ip: "192.168.142.6",
+    cidr: "/24",
+    subnet: "192.168.142.0/24",
+    groupLabel: "LAN (192.168.142.0/24)",
+    kind: "pc",
+    sx: -425,
+    sy: -45,
+    pillOffset: [0, 104],
+    switchId: "sw1",
   },
 ];
 
-/* ============================================================================
-   REUSABLE 3D ISOMETRIC SUB-ASSEMBLIES (Exact Chapter 1 Geometries!)
-   ============================================================================ */
-const L_KEYS = Array.from({ length: 36 }, (_, k) => ({
-  k,
-  x: 11.6 + (k % 12) * 6.8,
-  y: 9 + Math.floor(k / 12) * 6.8,
-}));
+const S1_NODES: readonly ScenarioNodeDef[] = [
+  {
+    id: "s1-l-phone",
+    label: "192.168.142.3 (LAN1 Phone)",
+    title: "Host - 3",
+    ip: "192.168.142.3",
+    cidr: "/24",
+    subnet: "192.168.142.0/24",
+    groupLabel: "LAN 1 (192.168.142.0/24)",
+    kind: "phone",
+    sx: -540,
+    sy: -185,
+    pillOffset: [0, -94],
+    switchId: "sw1",
+  },
+  {
+    id: "s1-l-pc",
+    label: "192.168.142.6 (LAN1 PC)",
+    title: "Host - 5",
+    ip: "192.168.142.6",
+    cidr: "/24",
+    subnet: "192.168.142.0/24",
+    groupLabel: "LAN 1 (192.168.142.0/24)",
+    kind: "pc",
+    sx: -930,
+    sy: 15,
+    pillOffset: [0, -98],
+    switchId: "sw1",
+  },
+  {
+    id: "s1-l-lap2",
+    label: "192.168.142.5 (LAN1 Laptop)",
+    title: "Host - 4",
+    ip: "192.168.142.5",
+    cidr: "/24",
+    subnet: "192.168.142.0/24",
+    groupLabel: "LAN 1 (192.168.142.0/24)",
+    kind: "laptop",
+    sx: -895,
+    sy: 290,
+    pillOffset: [0, 96],
+    switchId: "sw1",
+    clipSuffix: "s1-l2",
+  },
+  {
+    id: "s1-l-printer",
+    label: "192.168.142.4 (LAN1 Printer)",
+    title: "Host - 2",
+    ip: "192.168.142.4",
+    cidr: "/24",
+    subnet: "192.168.142.0/24",
+    groupLabel: "LAN 1 (192.168.142.0/24)",
+    kind: "printer",
+    sx: -540,
+    sy: 445,
+    pillOffset: [0, 114],
+    switchId: "sw1",
+  },
+  {
+    id: "s1-l-lap1",
+    label: "192.168.142.2 (LAN1 Laptop)",
+    title: "Host - 1",
+    ip: "192.168.142.2",
+    cidr: "/24",
+    subnet: "192.168.142.0/24",
+    groupLabel: "LAN 1 (192.168.142.0/24)",
+    kind: "laptop",
+    sx: -185,
+    sy: 290,
+    pillOffset: [0, 96],
+    switchId: "sw1",
+    clipSuffix: "s1-l1",
+  },
+  {
+    id: "s1-r-phone",
+    label: "10.1.0.2 (LAN2 Phone)",
+    title: "Host - 1",
+    ip: "10.1.0.2",
+    cidr: "/24",
+    subnet: "10.1.0.0/24",
+    groupLabel: "LAN 2 (10.1.0.0/24)",
+    kind: "phone",
+    sx: 540,
+    sy: -185,
+    pillOffset: [0, -94],
+    switchId: "sw2",
+  },
+  {
+    id: "s1-r-lap2",
+    label: "10.1.0.6 (LAN2 Laptop)",
+    title: "Host - 5",
+    ip: "10.1.0.6",
+    cidr: "/24",
+    subnet: "10.1.0.0/24",
+    groupLabel: "LAN 2 (10.1.0.0/24)",
+    kind: "laptop",
+    sx: 920,
+    sy: -15,
+    pillOffset: [0, 100],
+    switchId: "sw2",
+    clipSuffix: "s1-r2",
+  },
+  {
+    id: "s1-r-term",
+    label: "10.1.0.5 (LAN2 POS)",
+    title: "Host - 4",
+    ip: "10.1.0.5",
+    cidr: "/24",
+    subnet: "10.1.0.0/24",
+    groupLabel: "LAN 2 (10.1.0.0/24)",
+    kind: "printer",
+    sx: 920,
+    sy: 260,
+    pillOffset: [0, 108],
+    switchId: "sw2",
+  },
+  {
+    id: "s1-r-printer",
+    label: "10.1.0.4 (LAN2 Printer)",
+    title: "Host - 3",
+    ip: "10.1.0.4",
+    cidr: "/24",
+    subnet: "10.1.0.0/24",
+    groupLabel: "LAN 2 (10.1.0.0/24)",
+    kind: "printer",
+    sx: 540,
+    sy: 445,
+    pillOffset: [0, 114],
+    switchId: "sw2",
+  },
+  {
+    id: "s1-r-lap1",
+    label: "10.1.0.3 (LAN2 Laptop)",
+    title: "Host - 2",
+    ip: "10.1.0.3",
+    cidr: "/24",
+    subnet: "10.1.0.0/24",
+    groupLabel: "LAN 2 (10.1.0.0/24)",
+    kind: "laptop",
+    sx: 185,
+    sy: 290,
+    pillOffset: [0, 96],
+    switchId: "sw2",
+    clipSuffix: "s1-r1",
+  },
+];
 
-function RackHoles({ post = 7 }: { post?: number }) {
-  return (
-    <>
-      {Array.from({ length: 12 }, (_, k) => (
-        <circle
-          key={k}
-          className="ik-fill"
-          cx={post / 2}
-          cy={3.5 + k * 4.2}
-          r={0.65}
-        />
-      ))}
-    </>
-  );
-}
+const S2_NODES: readonly ScenarioNodeDef[] = [
+  ...S1_NODES.slice(0, 5).map((n) => ({
+    ...n,
+    id: `s2-${n.id.slice(3)}`,
+    clipSuffix: n.clipSuffix ? `s2-${n.clipSuffix.slice(3)}` : undefined,
+  })),
+  {
+    id: "s2-ec2",
+    label: "3.4.5.2 (AWS EC2)",
+    title: "AWS EC2",
+    ip: "3.4.5.2",
+    cidr: "/24",
+    subnet: "3.4.5.0/24",
+    groupLabel: "Remote Cloud (Internet)",
+    kind: "ec2",
+    sx: 1090,
+    sy: 390,
+    pillOffset: [0, 108],
+    switchId: "wan",
+  },
+];
 
-/** 1. Reusable 3D Wi-Fi Router (exact Chapter 1 Router geometry) */
-function IsoRouterStation({
-  ox,
-  oy,
-  title = "Router LAN",
-  ipLabel = "IP = 192.168.1.1",
-  lcdTop = "NETWORK /24",
-  lcdBot = ".1.1",
-  highlighted = false,
-  onPress,
-  clipId,
-}: {
-  ox: number;
-  oy: number;
-  title?: string;
-  ipLabel?: string;
-  lcdTop?: string;
-  lcdBot?: string;
-  highlighted?: boolean;
-  onPress?: () => void;
-  clipId: string;
-}) {
-  const base = { x: ox, y: oy, z: 0, w: 176, d: 148, h: 9 };
-  const body = { x: ox + 18, y: oy + 16, z: base.h + 4, w: 140, d: 68, h: 20 };
-  const topDeck = {
-    x: ox + 20,
-    y: oy + 18,
-    z: body.z + body.h,
-    w: 136,
-    d: 64,
-    h: 6,
-  };
-  const antLBase = { x: ox + 28, y: oy + 8, z: body.z + 8, w: 12, d: 12, h: 10 };
-  const antLMast = {
-    x: ox + 30,
-    y: oy + 10,
-    z: antLBase.z + antLBase.h,
-    w: 8,
-    d: 8,
-    h: 54,
-  };
-  const antRBase = { x: ox + 136, y: oy + 8, z: body.z + 8, w: 12, d: 12, h: 10 };
-  const antRMast = {
-    x: ox + 138,
-    y: oy + 10,
-    z: antRBase.z + antRBase.h,
-    w: 8,
-    d: 8,
-    h: 54,
-  };
-  const keyBox = { x: ox + 116, y: oy + 104, z: base.h, w: 48, d: 24, h: 5.5 };
-  const [wifiX, wifiY] = project(
-    topDeck.x + topDeck.w / 2,
-    topDeck.y + topDeck.d / 2,
-    topDeck.z + topDeck.h + 26,
-  );
-
-  return (
-    <g className="animate-server-descend">
-      <Box
-        {...base}
-        r={12}
-        top={
-          <>
-            {[
-              [8, 8],
-              [base.w - 8, 8],
-              [8, base.d - 8],
-              [base.w - 8, base.d - 8],
-            ].map(([cx, cy]) => (
-              <circle
-                key={`rb-${cx}-${cy}`}
-                className="ik-fill"
-                cx={cx}
-                cy={cy}
-                r={1.7}
-              />
-            ))}
-            <path className="ik-detail" d={`M 12 91 h ${base.w - 24}`} />
-            <g transform="translate(12, 96)">
-              <rect
-                x={0}
-                y={0}
-                width={98}
-                height={42}
-                rx={6}
-                fill={highlighted ? "#dbeafe" : "#f6ebd1"}
-                stroke={highlighted ? "#2563eb" : "#1e1b18"}
-                strokeWidth={highlighted ? 1.8 : 1.3}
-              />
-              <text
-                x={49}
-                y={13.5}
-                textAnchor="middle"
-                fill="#1e1b18"
-                fontSize={8.1}
-                fontWeight={800}
-                fontFamily="'Space Grotesk', sans-serif"
-              >
-                {title}
-              </text>
-              <rect
-                x={5}
-                y={19.5}
-                width={88}
-                height={17}
-                rx={4}
-                fill={highlighted ? "#93c5fd" : "#e7bfd7"}
-                stroke="#1e1b18"
-                strokeWidth={0.9}
-              />
-              <text
-                x={49}
-                y={30.8}
-                textAnchor="middle"
-                fill="#1e1b18"
-                fontSize={7.1}
-                fontWeight={700}
-                fontFamily="'DM Mono', monospace"
-              >
-                {ipLabel}
-              </text>
-            </g>
-          </>
-        }
-      />
-
-      <Box {...antLBase} r={2} className="router-dark-chassis" />
-      <Box {...antLMast} r={2} className="router-dark-chassis" />
-      <Box {...antRBase} r={2} className="router-dark-chassis" />
-      <Box {...antRMast} r={2} className="router-dark-chassis" />
-
-      <Box
-        {...body}
-        r={8}
-        className="router-dark-chassis"
-        front={
-          <>
-            <defs>
-              <clipPath id={`${clipId}-rlcd`}>
-                <rect x={88} y={4} width={42} height={12} rx={2} />
-              </clipPath>
-            </defs>
-            <circle
-              cx={15}
-              cy={10}
-              r={3.4}
-              fill="#ffffff"
-              stroke="#38bdf8"
-              strokeWidth={1.2}
-            />
-            {[0, 1, 2, 3].map((idx) => (
-              <circle
-                key={idx}
-                cx={34 + idx * 12.5}
-                cy={10}
-                r={2.1}
-                fill={idx === 0 ? "#10b981" : idx === 1 ? "#38bdf8" : "#f8fafc"}
-              />
-            ))}
-            <rect
-              x={88}
-              y={4}
-              width={42}
-              height={12}
-              rx={2}
-              fill="#090d16"
-              stroke="#334155"
-              strokeWidth={0.9}
-            />
-            <g clipPath={`url(#${clipId}-rlcd)`}>
-              <text
-                x={109}
-                y={8.8}
-                textAnchor="middle"
-                fill="#94a3b8"
-                fontSize={3.5}
-                fontWeight={700}
-                fontFamily="'DM Mono', monospace"
-              >
-                {lcdTop}
-              </text>
-              <text
-                x={109}
-                y={14}
-                textAnchor="middle"
-                fill="#38bdf8"
-                fontSize={4.2}
-                fontWeight={700}
-                fontFamily="'DM Mono', monospace"
-              >
-                {lcdBot}
-              </text>
-            </g>
-          </>
-        }
-      />
-
-      <Box
-        {...topDeck}
-        r={7}
-        className="router-silver-top"
-        top={
-          <>
-            <rect
-              className="ik-detail"
-              x={6}
-              y={6}
-              width={topDeck.w - 12}
-              height={topDeck.d - 12}
-              rx={4.5}
-            />
-            <g transform={`translate(${topDeck.w / 2}, ${topDeck.d / 2})`}>
-              <circle
-                cx={0}
-                cy={0}
-                r={13}
-                fill="#f8fafc"
-                stroke="#1e1b18"
-                strokeWidth={1.4}
-              />
-              <text
-                x={0}
-                y={2.5}
-                textAnchor="middle"
-                fill="#1e1b18"
-                fontSize={6.8}
-                fontWeight={800}
-                fontFamily="'Space Grotesk', sans-serif"
-              >
-                LAN
-              </text>
-            </g>
-          </>
-        }
-      />
-
-      <Press
-        label={`Inspect ${title} (${ipLabel})`}
-        onPress={() => onPress?.()}
-        data-hot={highlighted}
-      >
-        <g>
-          <Box
-            {...keyBox}
-            r={5}
-            top={
-              <>
-                <text
-                  className="ik-label fw-key"
-                  x={4.5}
-                  y={14.2}
-                  style={{ fontSize: "6px" }}
-                >
-                  ROUTER
-                </text>
-                <circle
-                  cx={keyBox.w - 6.5}
-                  cy={keyBox.d / 2}
-                  r={2.8}
-                  fill="#3b82f6"
-                  stroke="#1e1b18"
-                  strokeWidth={1}
-                />
-              </>
-            }
-          />
-        </g>
-      </Press>
-
-      <g
-        transform={`translate(${wifiX}, ${wifiY})`}
-        style={{ cursor: "pointer" }}
-        onClick={() => onPress?.()}
-      >
-        <circle
-          cx={0}
-          cy={0}
-          r={4}
-          fill="#2563eb"
-          stroke="#ffffff"
-          strokeWidth={1.2}
-        />
-        <path
-          d="M -12 -8 A 16 16 0 0 1 12 -8"
-          fill="none"
-          stroke="#3b82f6"
-          strokeWidth={3.6}
-          strokeLinecap="round"
-        />
-        <path
-          d="M -21 -16 A 27 27 0 0 1 21 -16"
-          fill="none"
-          stroke="#60a5fa"
-          strokeWidth={3.6}
-          strokeLinecap="round"
-        />
-      </g>
-    </g>
-  );
-}
-
-/** 2. Reusable 3D Client Laptop (exact Chapter 1 Laptop geometry) */
-function IsoLaptopStation({
-  ox,
-  oy,
-  title = "Laptop",
-  ipLabel = "IP = 192.168.1.4",
-  screenBadge = "192.168.1.4",
-  highlighted = false,
-  onPress,
-  clipId,
-}: {
-  ox: number;
-  oy: number;
-  title?: string;
-  ipLabel?: string;
-  screenBadge?: string;
-  highlighted?: boolean;
-  onPress?: () => void;
-  clipId: string;
-}) {
-  const base = { x: ox, y: oy, z: 0, w: 180, d: 140, h: 8 };
-  const deck = { x: ox + 14, y: oy + 16, z: base.h, w: 104, d: 70, h: 7 };
-  const lid = {
-    x: deck.x,
-    y: deck.y,
-    z: deck.z + deck.h,
-    w: deck.w,
-    d: 4,
-    h: 62,
-  };
-  const screen = { x: 5, y: 5, w: lid.w - 10, h: 49 };
-  const keyBox = {
-    x: deck.x + deck.w + 4,
-    y: oy + 48,
-    z: deck.z + 1,
-    w: 46,
-    d: 24,
-    h: 5.5,
-  };
-
-  return (
-    <g className="animate-server-descend">
-      <Box
-        {...base}
-        r={10}
-        top={
-          <>
-            {[
-              [8, 8],
-              [base.w - 8, 8],
-              [8, base.d - 8],
-              [base.w - 8, base.d - 8],
-            ].map(([cx, cy]) => (
-              <circle
-                key={`lb-${cx}-${cy}`}
-                className="ik-fill"
-                cx={cx}
-                cy={cy}
-                r={1.6}
-              />
-            ))}
-            <path className="ik-detail" d={`M 12 90 h ${base.w - 24}`} />
-            <g transform="translate(14, 94)">
-              <rect
-                x={0}
-                y={0}
-                width={108}
-                height={39}
-                rx={6}
-                fill={highlighted ? "#dbeafe" : "#f6ebd1"}
-                stroke={highlighted ? "#2563eb" : "#1e1b18"}
-                strokeWidth={highlighted ? 1.8 : 1.3}
-              />
-              <text
-                x={54}
-                y={13}
-                textAnchor="middle"
-                fill="#1e1b18"
-                fontSize={8.1}
-                fontWeight={800}
-                fontFamily="'Space Grotesk', sans-serif"
-              >
-                {title}
-              </text>
-              <rect
-                x={6}
-                y={18}
-                width={96}
-                height={16.5}
-                rx={4}
-                fill={highlighted ? "#93c5fd" : "#e7bfd7"}
-                stroke="#1e1b18"
-                strokeWidth={0.9}
-              />
-              <text
-                x={54}
-                y={29}
-                textAnchor="middle"
-                fill="#1e1b18"
-                fontSize={7.1}
-                fontWeight={700}
-                fontFamily="'DM Mono', monospace"
-              >
-                {ipLabel}
-              </text>
-            </g>
-          </>
-        }
-      />
-
-      <Box
-        {...deck}
-        r={5}
-        top={
-          <>
-            {L_KEYS.map((key) => (
-              <rect
-                key={key.k}
-                className="ik-detail"
-                x={key.x}
-                y={key.y}
-                width={5.4}
-                height={5.4}
-                rx={1}
-              />
-            ))}
-            <rect
-              className="ik-detail"
-              x={33}
-              y={41}
-              width={38}
-              height={21}
-              rx={2.4}
-            />
-          </>
-        }
-      />
-
-      <Box
-        {...lid}
-        r={2}
-        front={
-          <>
-            <defs>
-              <clipPath id={`${clipId}-lscr`}>
-                <rect
-                  x={screen.x}
-                  y={screen.y}
-                  width={screen.w}
-                  height={screen.h}
-                  rx={3}
-                />
-              </clipPath>
-            </defs>
-            <rect
-              className="ik-screen"
-              x={screen.x}
-              y={screen.y}
-              width={screen.w}
-              height={screen.h}
-              rx={3}
-            />
-            <g clipPath={`url(#${clipId}-lscr)`}>
-              <rect
-                x={screen.x}
-                y={screen.y}
-                width={screen.w}
-                height={screen.h}
-                fill={highlighted ? "#0369a1" : "#0284c7"}
-              />
-              <rect
-                x={screen.x + 18}
-                y={screen.y + 5}
-                width={screen.w - 23}
-                height={32}
-                rx={2}
-                fill="#ffffff"
-              />
-              <circle
-                cx={screen.x + 22}
-                cy={screen.y + 8.5}
-                r={1.1}
-                fill="#ef4444"
-              />
-              <circle
-                cx={screen.x + 25.5}
-                cy={screen.y + 8.5}
-                r={1.1}
-                fill="#f59e0b"
-              />
-              <circle
-                cx={screen.x + 29}
-                cy={screen.y + 8.5}
-                r={1.1}
-                fill="#10b981"
-              />
-              <rect
-                x={screen.x + 21}
-                y={screen.y + 12}
-                width={screen.w - 29}
-                height={7}
-                rx={1.2}
-                fill="#38bdf8"
-              />
-              <rect
-                x={screen.x}
-                y={screen.y + screen.h - 8}
-                width={screen.w}
-                height={8}
-                fill="#0f172a"
-              />
-              <text
-                x={screen.x + screen.w / 2}
-                y={screen.y + screen.h - 2.4}
-                fill="#f8fafc"
-                fontSize={4.5}
-                fontWeight={700}
-                textAnchor="middle"
-                fontFamily="'DM Mono', monospace"
-              >
-                {screenBadge}
-              </text>
-            </g>
-          </>
-        }
-      />
-
-      <Press
-        label={`Select ${title} (${ipLabel})`}
-        onPress={() => onPress?.()}
-        data-hot={highlighted}
-      >
-        <g>
-          <Box
-            {...keyBox}
-            r={4.5}
-            top={
-              <>
-                <text
-                  className="ik-label fw-key"
-                  x={4.5}
-                  y={14}
-                  style={{ fontSize: "6px" }}
-                >
-                  HOST
-                </text>
-                <circle
-                  cx={keyBox.w - 6.5}
-                  cy={keyBox.d / 2}
-                  r={2.6}
-                  fill={highlighted ? "#10b981" : "#3b82f6"}
-                  stroke="#1e1b18"
-                  strokeWidth={1}
-                />
-              </>
-            }
-          />
-        </g>
-      </Press>
-    </g>
-  );
-}
-
-/** 3. Reusable 3D Smartphone / Tablet Dock Station (exact Chapter 1 Phone style) */
-function IsoSmartDeviceStation({
-  ox,
-  oy,
-  title = "Smartphone",
-  ipLabel = "IP = 192.168.1.2",
-  screenHeader = "HOST ONLINE",
-  screenSub = "192.168.1.2",
-  isTablet = false,
-  highlighted = false,
-  onPress,
-}: {
-  ox: number;
-  oy: number;
-  title?: string;
-  ipLabel?: string;
-  screenHeader?: string;
-  screenSub?: string;
-  isTablet?: boolean;
-  highlighted?: boolean;
-  onPress?: () => void;
-}) {
-  const base = { x: ox, y: oy, z: 0, w: 172, d: 138, h: 8 };
-  const dock = {
-    x: ox + (isTablet ? 18 : 26),
-    y: oy + 14,
-    z: base.h,
-    w: isTablet ? 132 : 114,
-    d: isTablet ? 74 : 66,
-    h: 4,
-  };
-  const body = {
-    x: dock.x + 6,
-    y: dock.y + 4,
-    z: dock.z + dock.h,
-    w: dock.w - 12,
-    d: dock.d - 8,
-    h: 7.5,
-  };
-  const keyBox = { x: ox + 114, y: oy + 96, z: base.h, w: 46, d: 24, h: 5.5 };
-
-  return (
-    <g className="animate-server-descend">
-      <Box
-        {...base}
-        r={10}
-        top={
-          <>
-            {[
-              [8, 8],
-              [base.w - 8, 8],
-              [8, base.d - 8],
-              [base.w - 8, base.d - 8],
-            ].map(([cx, cy]) => (
-              <circle
-                key={`ph-${cx}-${cy}`}
-                className="ik-fill"
-                cx={cx}
-                cy={cy}
-                r={1.6}
-              />
-            ))}
-            <path className="ik-detail" d={`M 12 89 h ${base.w - 24}`} />
-            <g transform="translate(12, 93)">
-              <rect
-                x={0}
-                y={0}
-                width={98}
-                height={39}
-                rx={6}
-                fill={highlighted ? "#dbeafe" : "#f6ebd1"}
-                stroke={highlighted ? "#2563eb" : "#1e1b18"}
-                strokeWidth={highlighted ? 1.8 : 1.3}
-              />
-              <text
-                x={49}
-                y={13}
-                textAnchor="middle"
-                fill="#1e1b18"
-                fontSize={8.1}
-                fontWeight={800}
-                fontFamily="'Space Grotesk', sans-serif"
-              >
-                {title}
-              </text>
-              <rect
-                x={5}
-                y={18}
-                width={88}
-                height={16.5}
-                rx={4}
-                fill={highlighted ? "#93c5fd" : "#e7bfd7"}
-                stroke="#1e1b18"
-                strokeWidth={0.9}
-              />
-              <text
-                x={49}
-                y={29}
-                textAnchor="middle"
-                fill="#1e1b18"
-                fontSize={7.1}
-                fontWeight={700}
-                fontFamily="'DM Mono', monospace"
-              >
-                {ipLabel}
-              </text>
-            </g>
-          </>
-        }
-      />
-
-      <Box {...dock} r={8} />
-      <Box
-        {...body}
-        r={8}
-        className="router-silver-top"
-        top={
-          <>
-            <rect
-              x={2}
-              y={2}
-              width={body.w - 4}
-              height={body.d - 4}
-              rx={6}
-              fill="#ffffff"
-              stroke="#52525b"
-              strokeWidth={1}
-            />
-            <circle
-              cx={body.w - 8}
-              cy={body.d / 2}
-              r={3.8}
-              fill="#f4f4f5"
-              stroke="#52525b"
-              strokeWidth={1}
-            />
-            <rect
-              x={11}
-              y={6}
-              width={body.w - 25}
-              height={body.d - 12}
-              rx={3.5}
-              fill={highlighted ? "#0c4a6e" : "#111827"}
-              stroke="#1e293b"
-              strokeWidth={1}
-            />
-            <text
-              x={(body.w - 3) / 2}
-              y={body.d / 2 - 3}
-              textAnchor="middle"
-              fill="#93c5fd"
-              fontSize={4.8}
-              fontWeight={700}
-              fontFamily="'Space Grotesk', sans-serif"
-            >
-              {screenHeader}
-            </text>
-            <text
-              x={(body.w - 3) / 2}
-              y={body.d / 2 + 6.5}
-              textAnchor="middle"
-              fill="#ffffff"
-              fontSize={5.8}
-              fontWeight={700}
-              fontFamily="'DM Mono', monospace"
-            >
-              {screenSub}
-            </text>
-          </>
-        }
-      />
-
-      <Press
-        label={`Inspect ${title} (${ipLabel})`}
-        onPress={() => onPress?.()}
-        data-hot={highlighted}
-      >
-        <g>
-          <Box
-            {...keyBox}
-            r={4.5}
-            top={
-              <>
-                <text
-                  className="ik-label fw-key"
-                  x={4.5}
-                  y={14}
-                  style={{ fontSize: "6px" }}
-                >
-                  {isTablet ? "TAB" : "DHCP"}
-                </text>
-                <circle
-                  cx={keyBox.w - 6.5}
-                  cy={keyBox.d / 2}
-                  r={2.6}
-                  fill={highlighted ? "#10b981" : "#3b82f6"}
-                  stroke="#1e1b18"
-                  strokeWidth={1}
-                />
-              </>
-            }
-          />
-        </g>
-      </Press>
-    </g>
-  );
-}
-
-/** 4. Reusable Compact 3D Network Printer Station */
-function IsoPrinterMiniStation({
-  ox,
-  oy,
-  title = "Printer",
-  ipLabel = "IP = 192.168.1.5",
-  highlighted = false,
-  onPress,
-}: {
-  ox: number;
-  oy: number;
-  title?: string;
-  ipLabel?: string;
-  highlighted?: boolean;
-  onPress?: () => void;
-}) {
-  const base = { x: ox, y: oy, z: 0, w: 172, d: 140, h: 8 };
-  const body = { x: ox + 22, y: oy + 16, z: base.h, w: 120, d: 66, h: 24 };
-  const tray = {
-    x: ox + 36,
-    y: oy + 24,
-    z: body.z + body.h,
-    w: 92,
-    d: 44,
-    h: 6,
-  };
-  const paperSheet = {
-    x: ox + 48,
-    y: oy + 28,
-    z: tray.z + tray.h,
-    w: 68,
-    d: 32,
-    h: 2.5,
-  };
-  const keyBox = { x: ox + 114, y: oy + 96, z: base.h, w: 46, d: 24, h: 5.5 };
-
-  return (
-    <g className="animate-server-descend">
-      <Box
-        {...base}
-        r={10}
-        top={
-          <>
-            {[
-              [8, 8],
-              [base.w - 8, 8],
-              [8, base.d - 8],
-              [base.w - 8, base.d - 8],
-            ].map(([cx, cy]) => (
-              <circle
-                key={`pr-${cx}-${cy}`}
-                className="ik-fill"
-                cx={cx}
-                cy={cy}
-                r={1.6}
-              />
-            ))}
-            <path className="ik-detail" d={`M 12 89 h ${base.w - 24}`} />
-            <g transform="translate(12, 93)">
-              <rect
-                x={0}
-                y={0}
-                width={98}
-                height={39}
-                rx={6}
-                fill={highlighted ? "#d1fae5" : "#f6ebd1"}
-                stroke={highlighted ? "#059669" : "#1e1b18"}
-                strokeWidth={highlighted ? 1.8 : 1.3}
-              />
-              <text
-                x={49}
-                y={13}
-                textAnchor="middle"
-                fill="#1e1b18"
-                fontSize={8.1}
-                fontWeight={800}
-                fontFamily="'Space Grotesk', sans-serif"
-              >
-                {title}
-              </text>
-              <rect
-                x={5}
-                y={18}
-                width={88}
-                height={16.5}
-                rx={4}
-                fill={highlighted ? "#86efac" : "#e7bfd7"}
-                stroke="#1e1b18"
-                strokeWidth={0.9}
-              />
-              <text
-                x={49}
-                y={29}
-                textAnchor="middle"
-                fill="#1e1b18"
-                fontSize={7.1}
-                fontWeight={700}
-                fontFamily="'DM Mono', monospace"
-              >
-                {ipLabel}
-              </text>
-            </g>
-          </>
-        }
-      />
-
-      <Box
-        {...body}
-        r={7}
-        front={
-          <>
-            <circle
-              cx={14}
-              cy={12}
-              r={2.4}
-              fill={highlighted ? "#10b981" : "#3b82f6"}
-            />
-            <rect
-              className="ik-screen"
-              x={24}
-              y={6}
-              width={56}
-              height={12}
-              rx={2}
-            />
-            <text
-              className="ik-screen-text"
-              x={52}
-              y={14}
-              fontSize={5.4}
-              fontWeight={700}
-              textAnchor="middle"
-            >
-              {highlighted ? "PRINTING OK" : "READY .1.5"}
-            </text>
-          </>
-        }
-      />
-      <Box {...tray} r={5} className="router-dark-chassis" />
-      <Box
-        {...paperSheet}
-        r={2}
-        top={
-          <>
-            <line
-              x1={10}
-              y1={9}
-              x2={56}
-              y2={9}
-              stroke="#64748b"
-              strokeWidth={1.3}
-            />
-            <line
-              x1={10}
-              y1={16}
-              x2={48}
-              y2={16}
-              stroke="#64748b"
-              strokeWidth={1.3}
-            />
-            <line
-              x1={10}
-              y1={23}
-              x2={52}
-              y2={23}
-              stroke="#10b981"
-              strokeWidth={1.5}
-            />
-          </>
-        }
-      />
-
-      <Press
-        label={`Print test page on ${title}`}
-        onPress={() => onPress?.()}
-        data-hot={highlighted}
-      >
-        <g>
-          <Box
-            {...keyBox}
-            r={4.5}
-            top={
-              <>
-                <text
-                  className="ik-label fw-key"
-                  x={4.5}
-                  y={14}
-                  style={{ fontSize: "6px" }}
-                >
-                  PRINT
-                </text>
-                <circle
-                  cx={keyBox.w - 6.5}
-                  cy={keyBox.d / 2}
-                  r={2.6}
-                  fill="#10b981"
-                  stroke="#1e1b18"
-                  strokeWidth={1}
-                />
-              </>
-            }
-          />
-        </g>
-      </Press>
-    </g>
-  );
-}
-
-/** 5. Reusable 3D Server Rack / Cloud Node Station (exact Chapter 1 Server Rack) */
-function IsoServerRackStation({
-  ox,
-  oy,
-  title = "WAN / Cloud",
-  ipLabel = "0.0.0.0/0",
-  badgeText = "WAN",
-  lcdTop = "PUBLIC NET",
-  lcdBot = "INTERNET",
-  highlighted = false,
-  onPress,
-}: {
-  ox: number;
-  oy: number;
-  title?: string;
-  ipLabel?: string;
-  badgeText?: string;
-  lcdTop?: string;
-  lcdBot?: string;
-  highlighted?: boolean;
-  onPress?: () => void;
-}) {
-  const base = { x: ox, y: oy, z: 0, w: 172, d: 142, h: 8 };
-  const post = 7;
-  const rack = { x: ox + 14, y: oy + 12, w: 132, d: 44 };
-  const plinth = { ...rack, z: base.h, h: 6 };
-  const z0 = plinth.z + plinth.h;
-  const unit = {
-    x: rack.x + post,
-    y: rack.y + 1,
-    w: rack.w - 2 * post,
-    d: rack.d - 2,
-  };
-  const lower = { ...unit, z: z0, h: 13 };
-  const core = { ...unit, z: lower.z + lower.h + 1.5, h: 46 };
-  const cap = { ...rack, z: core.z + core.h + 1.5, h: 6 };
-  const leftPost = { x: rack.x, y: rack.y, z: z0, w: post, d: rack.d, h: cap.z - z0 };
-  const rightPost = { ...leftPost, x: rack.x + rack.w - post };
-  const keyBox = { x: ox + 112, y: oy + 98, z: base.h, w: 48, d: 24, h: 6 };
-
-  return (
-    <g className="animate-server-descend">
-      <Box
-        {...base}
-        r={10}
-        top={
-          <>
-            {[
-              [8, 8],
-              [base.w - 8, 8],
-              [8, base.d - 8],
-              [base.w - 8, base.d - 8],
-            ].map(([cx, cy]) => (
-              <circle
-                key={`sr-${cx}-${cy}`}
-                className="ik-fill"
-                cx={cx}
-                cy={cy}
-                r={1.6}
-              />
-            ))}
-            <path className="ik-detail" d={`M 12 90 h ${base.w - 24}`} />
-            <g transform="translate(12, 94)">
-              <rect
-                x={0}
-                y={0}
-                width={96}
-                height={40}
-                rx={6}
-                fill={highlighted ? "#dbeafe" : "#f6ebd1"}
-                stroke={highlighted ? "#2563eb" : "#1e1b18"}
-                strokeWidth={highlighted ? 1.8 : 1.3}
-              />
-              <text
-                x={48}
-                y={13}
-                textAnchor="middle"
-                fill="#1e1b18"
-                fontSize={8}
-                fontWeight={800}
-                fontFamily="'Space Grotesk', sans-serif"
-              >
-                {title}
-              </text>
-              <rect
-                x={5}
-                y={18.5}
-                width={86}
-                height={16.5}
-                rx={4}
-                fill={highlighted ? "#93c5fd" : "#e7bfd7"}
-                stroke="#1e1b18"
-                strokeWidth={0.9}
-              />
-              <text
-                x={48}
-                y={29.5}
-                textAnchor="middle"
-                fill="#1e1b18"
-                fontSize={7}
-                fontWeight={700}
-                fontFamily="'DM Mono', monospace"
-              >
-                {ipLabel}
-              </text>
-            </g>
-          </>
-        }
-      />
-
-      <Box {...plinth} r={3} />
-      <Box {...leftPost} r={1.5} front={<RackHoles post={post} />} />
-      <Box
-        {...lower}
-        r={1.5}
-        front={
-          <>
-            <circle cx={8} cy={6.5} r={2} fill="#10b981" />
-            <circle cx={15} cy={6.5} r={1.4} fill="#f59e0b" />
-          </>
-        }
-      />
-      <Box
-        {...core}
-        r={2}
-        className="dns-gold-unit"
-        front={
-          <>
-            <rect
-              x={7}
-              y={5}
-              width={60}
-              height={17}
-              rx={2.2}
-              fill="#18181b"
-              stroke="#27272a"
-              strokeWidth={1}
-            />
-            <text
-              x={11}
-              y={11.5}
-              fontSize={4.5}
-              fontWeight={700}
-              fill="#a1a1aa"
-              fontFamily="'DM Mono', monospace"
-            >
-              {lcdTop}
-            </text>
-            <text
-              x={11}
-              y={18.8}
-              fontSize={5.4}
-              fontWeight={700}
-              fill="#34d399"
-              fontFamily="'DM Mono', monospace"
-            >
-              {lcdBot}
-            </text>
-            <text
-              x={74}
-              y={12}
-              fill="#1e1b18"
-              fontSize={6}
-              fontWeight={800}
-              fontFamily="'Space Grotesk', sans-serif"
-            >
-              {badgeText}
-            </text>
-          </>
-        }
-      />
-      <Box {...rightPost} r={1.5} front={<RackHoles post={post} />} />
-      <Box
-        {...cap}
-        r={3.5}
-        className="dns-gold-unit"
-        top={
-          <g transform={`translate(${rack.w / 2}, ${rack.d / 2})`}>
-            <circle
-              cx={0}
-              cy={0}
-              r={11.5}
-              fill="#fff7df"
-              stroke="#1e1b18"
-              strokeWidth={1.5}
-            />
-            <text
-              x={0}
-              y={2.5}
-              textAnchor="middle"
-              fill="#1e1b18"
-              fontSize={6.5}
-              fontWeight={800}
-              fontFamily="'Space Grotesk', sans-serif"
-            >
-              {badgeText}
-            </text>
-          </g>
-        }
-      />
-
-      <Press
-        label={`Inspect ${title} (${ipLabel})`}
-        onPress={() => onPress?.()}
-        data-hot={highlighted}
-      >
-        <g>
-          <Box
-            {...keyBox}
-            r={5}
-            top={
-              <>
-                <text
-                  className="ik-label fw-key"
-                  x={5}
-                  y={14.5}
-                  style={{ fontSize: "6px" }}
-                >
-                  {badgeText}
-                </text>
-                <circle
-                  cx={keyBox.w - 7}
-                  cy={keyBox.d / 2}
-                  r={2.8}
-                  fill="#10b981"
-                  stroke="#1e1b18"
-                  strokeWidth={1}
-                />
-              </>
-            }
-          />
-        </g>
-      </Press>
-    </g>
-  );
-}
-
-/* ============================================================================
-   STAGE CAMERA VIEWBOXES (Centered 2D Screen Coordinates per Step)
-   ============================================================================ */
-const STAGE_VIEWBOXES: Record<CidrStage, string> = {
-  // Stage 0: Network (192.168.1.0/24) vs Individual Hosts (.1 .. .5) + Summary Card
-  0: makeScreenViewBox(-560, 825, -245, 435, 2.15, 42),
-  // Stage 1: DHCP DORA (Smartphone <-> Wi-Fi Router DHCP Server + Lease Card)
-  1: makeScreenViewBox(-410, 775, -185, 365, 2.15, 40),
-  // Stage 2: LAN vs WAN + Interactive Offline Toggle
-  2: makeScreenViewBox(-560, 785, -220, 410, 2.15, 42),
-  // Stage 3: Network Portion vs Host Portion (192.168.1.10/24 4 Octet Cuboids + Binary)
-  3: makeScreenViewBox(-145, 1080, -110, 420, 2.15, 38),
-  // Stage 4: Host Calculation Formula (2^h - 2) — /24 vs /16 Interactive Comparison
-  4: makeScreenViewBox(-420, 820, -170, 410, 2.15, 38),
-  // Stage 5: Common CIDR Prefixes (/8 .. /30) & Default Route 0.0.0.0/0
-  5: makeScreenViewBox(-440, 840, -185, 425, 2.15, 38),
-  // Stage 6: Cloud VPC Subnetting (10.0.0.0/16 -> Public .1.0/24, App .2.0/24, DB .3.0/24)
-  6: makeScreenViewBox(-560, 820, -235, 430, 2.15, 42),
+const SCENARIO_CONFIG: Record<
+  RouteScenarioId,
+  {
+    treeLabel: string;
+    nodes: readonly ScenarioNodeDef[];
+    defaultSrc: string;
+    defaultDst: string;
+    switch1: [number, number];
+    switch2?: [number, number];
+    router?: [number, number];
+  }
+> = {
+  0: {
+    treeLabel: "1.Same Net .",
+    nodes: S0_NODES,
+    defaultSrc: "s0-lap2",
+    defaultDst: "s0-lap1",
+    switch1: [0, 120],
+  },
+  1: {
+    treeLabel: "2.Diff LAN .",
+    nodes: S1_NODES,
+    defaultSrc: "s1-l-lap1",
+    defaultDst: "s1-r-lap1",
+    switch1: [-540, 115],
+    switch2: [540, 115],
+    router: [0, -105],
+  },
+  2: {
+    treeLabel: "3.Internet .",
+    nodes: S2_NODES,
+    defaultSrc: "s2-l-lap1",
+    defaultDst: "s2-ec2",
+    switch1: [-540, 115],
+    router: [0, -105],
+  },
 };
+
+function buildSmoothRoutePath(
+  pts: readonly [number, number][],
+  maxRadius = 28,
+): string {
+  if (pts.length === 0) return "";
+  if (pts.length === 1) return `M ${pts[0]![0]} ${pts[0]![1]}`;
+  if (pts.length === 2) {
+    return `M ${pts[0]![0]} ${pts[0]![1]} L ${pts[1]![0]} ${pts[1]![1]}`;
+  }
+  const cmds: string[] = [`M ${pts[0]![0].toFixed(1)} ${pts[0]![1].toFixed(1)}`];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const prev = pts[i - 1]!;
+    const curr = pts[i]!;
+    const next = pts[i + 1]!;
+    const dx1 = curr[0] - prev[0];
+    const dy1 = curr[1] - prev[1];
+    const len1 = Math.hypot(dx1, dy1) || 1;
+    const dx2 = next[0] - curr[0];
+    const dy2 = next[1] - curr[1];
+    const len2 = Math.hypot(dx2, dy2) || 1;
+    const r = Math.min(maxRadius, len1 * 0.34, len2 * 0.34);
+    const ex = curr[0] - (dx1 / len1) * r;
+    const ey = curr[1] - (dy1 / len1) * r;
+    const lx = curr[0] + (dx2 / len2) * r;
+    const ly = curr[1] + (dy2 / len2) * r;
+    cmds.push(
+      `L ${ex.toFixed(1)} ${ey.toFixed(1)} Q ${curr[0].toFixed(1)} ${curr[1].toFixed(1)} ${lx.toFixed(1)} ${ly.toFixed(1)}`,
+    );
+  }
+  const last = pts[pts.length - 1]!;
+  cmds.push(`L ${last[0].toFixed(1)} ${last[1].toFixed(1)}`);
+  return cmds.join(" ");
+}
+
+function makeSegmentChecker(pts: readonly [number, number][]) {
+  const close = (a: [number, number], x: number, y: number) =>
+    Math.hypot(a[0] - x, a[1] - y) < 2;
+  return (x0: number, y0: number, x1: number, y1: number): boolean => {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i]!;
+      const b = pts[i + 1]!;
+      if (
+        (close(a, x0, y0) && close(b, x1, y1)) ||
+        (close(a, x1, y1) && close(b, x0, y0))
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+}
+
+function computeActiveTrace(
+  scenario: RouteScenarioId,
+  src: ScenarioNodeDef,
+  dst: ScenarioNodeDef,
+) {
+  const cfg = SCENARIO_CONFIG[scenario];
+  const sw1 = cfg.switch1;
+  const sw2 = cfg.switch2;
+  const rtr = cfg.router;
+
+  // Same-subnet local communication (Switch + ARP -> MAC, no router hop unless router itself is an endpoint)
+  if (src.subnet === dst.subnet) {
+    const pts: [number, number][] = [
+      [src.sx, src.sy],
+      sw1,
+      [dst.sx, dst.sy],
+    ];
+    if (scenario === 1 && src.switchId === "sw2" && sw2) {
+      pts[1] = sw2;
+    }
+    return {
+      kind: "same" as const,
+      tone: "emerald" as const,
+      accent: "#059669",
+      badgeText: `SAME NETWORK ✓ · ${src.ip} → ${dst.ip} via Switch (ARP → MAC)`,
+      usesRouter: false,
+      usesInternet: false,
+      dur: "2.2s",
+      points: pts,
+      isSegmentActive: makeSegmentChecker(pts),
+      outPath: buildSmoothRoutePath(pts, 28),
+      backPath: buildSmoothRoutePath([...pts].reverse(), 28),
+    };
+  }
+
+  // Different local LANs bridged via Shared Router (Scenario 1)
+  if (scenario === 1 && rtr && sw2) {
+    const srcSw = src.switchId === "sw1" ? sw1 : sw2;
+    const dstSw = dst.switchId === "sw1" ? sw1 : sw2;
+    const pts: [number, number][] = [
+      [src.sx, src.sy],
+      srcSw,
+      rtr,
+      dstSw,
+      [dst.sx, dst.sy],
+    ];
+    return {
+      kind: "local" as const,
+      tone: "blue" as const,
+      accent: "#2563eb",
+      badgeText: `DIFFERENT LAN ⇄ · ${src.ip} → Router (192.168.142.1 ⇄ 10.1.0.1) → ${dst.ip}`,
+      usesRouter: true,
+      usesInternet: false,
+      dur: "3.2s",
+      points: pts,
+      isSegmentActive: makeSegmentChecker(pts),
+      outPath: buildSmoothRoutePath(pts, 28),
+      backPath: buildSmoothRoutePath([...pts].reverse(), 28),
+    };
+  }
+
+  // Cross-Internet path (Scenario 2: Host -> Switch -> Gateway 1.2.3.4 -> Router-P -> Router-Q -> AWS-Router -> EC2)
+  const rtrPt = rtr ?? [0, -105];
+  const wanPts: [number, number][] = [
+    [src.sx, src.sy],
+    sw1,
+    rtrPt,
+    [400, 125],
+    [760, 125],
+    [1090, 125],
+    [dst.sx, dst.sy],
+  ];
+  const pts =
+    src.switchId === "wan" ? [...wanPts].reverse() : wanPts;
+
+  return {
+    kind: "wan" as const,
+    tone: "violet" as const,
+    accent: "#7c3aed",
+    badgeText: `INTERNET 🌐 · ${src.ip} → 1.2.3.4 → R-P (2.3.4.5) → R-Q (6.7.8.9) → EC2`,
+    usesRouter: true,
+    usesInternet: true,
+    dur: "4.2s",
+    points: pts,
+    isSegmentActive: makeSegmentChecker(pts),
+    outPath: buildSmoothRoutePath(pts, 28),
+    backPath: buildSmoothRoutePath([...pts].reverse(), 28),
+  };
+}
 
 interface NetworksHostsCidrDiagramProps {
   stage?: CidrStage;
@@ -1526,175 +755,254 @@ interface NetworksHostsCidrDiagramProps {
 export default function NetworksHostsCidrDiagram({
   stage = 0,
 }: NetworksHostsCidrDiagramProps) {
-  const camera = useInteractiveSvgCamera(STAGE_VIEWBOXES[stage], {
-    transitionDurationMs: 880,
+  const [prefix, setPrefix] = useState<number>(24);
+  const [routeScenario, setRouteScenario] = useState<RouteScenarioId>(0);
+  const [srcId, setSrcId] = useState<string>("");
+  const [dstId, setDstId] = useState<string>("");
+  const [traceActive, setTraceActive] = useState<boolean>(true);
+  const [traceSeq, setTraceSeq] = useState<number>(0);
+  const [sceneSeq, setSceneSeq] = useState<number>(0);
+  const [sceneBuilt, setSceneBuilt] = useState<boolean>(false);
+  const [andTarget, setAndTarget] = useState<"src" | "dst">("src");
+  const [andPrefix, setAndPrefix] = useState<number>(24);
+
+  const activeViewBox =
+    stage === 0
+      ? STAGE_VIEWBOXES[0]
+      : stage === 1
+        ? SCENARIO_VIEWBOXES[routeScenario] ?? STAGE_VIEWBOXES[1]
+        : STAGE_VIEWBOXES[2];
+
+  const camera = useInteractiveSvgCamera(activeViewBox, {
+    transitionDurationMs: 820,
   });
 
-  const clip = useId().replace(/:/g, "");
   const demo = useDemoTap(() => {}, { delay: 1400 });
+  const maskInfo = computeSubnetMaskInfo(prefix);
+  const boundaryX = computeBoundaryX(prefix);
+  const clip = useId().replace(/:/g, "");
 
-  // Interactive states per step
-  const [selectedHostIdx, setSelectedHostIdx] = useState<number>(3); // Default Laptop (.4)
-  const [doraIdx, setDoraIdx] = useState<DoraPhase>(0);
-  const [doraAuto, setDoraAuto] = useState<boolean>(true);
-  const [wanOnline, setWanOnline] = useState<boolean>(true);
-  const [sampleHostOctetIdx, setSampleHostOctetIdx] = useState<number>(0); // 10, 1, 2, 3, 5
-  const [calcMode, setCalcMode] = useState<"24" | "16">("24");
-  const [selectedPrefixIdx, setSelectedPrefixIdx] = useState<number>(3); // Default /24
-  const [selectedVpcTier, setSelectedVpcTier] = useState<0 | 1 | 2>(0);
+  const scenarioCfg = SCENARIO_CONFIG[routeScenario];
+  const scenarioNodes = scenarioCfg.nodes;
+  const srcNode = scenarioNodes.find((n) => n.id === srcId) ?? null;
+  const dstNode =
+    scenarioNodes.find((n) => n.id === dstId && n.id !== srcId) ?? null;
 
-  // Continuous 0..1 packet progress loop
-  const [packetT, setPacketT] = useState<number>(0);
-  const cycleCountRef = useRef<number>(0);
+  const activeTrace =
+    srcNode && dstNode
+      ? computeActiveTrace(routeScenario, srcNode, dstNode)
+      : null;
+  const traceVisible = Boolean(traceActive && sceneBuilt && activeTrace);
+
+  // Stage 2 (Step 3) Bitwise AND uses selected Source & Destination (with fallback if Step 2 left blank)
+  const andSrcNode =
+    srcNode ??
+    scenarioNodes.find((n) => n.id === scenarioCfg.defaultSrc) ??
+    scenarioNodes[0]!;
+  const andDstNode =
+    dstNode && dstNode.id !== andSrcNode.id
+      ? dstNode
+      : scenarioNodes.find(
+          (n) => n.id === scenarioCfg.defaultDst && n.id !== andSrcNode.id,
+        ) ??
+        scenarioNodes.find((n) => n.id !== andSrcNode.id) ??
+        scenarioNodes[1]!;
+
+  const andMaskInfo = computeSubnetMaskInfo(andPrefix);
+  const andBoundaryX = computeAndBoundaryX(andPrefix);
+  const srcAnd = computeBitwiseAnd(andSrcNode.ip, andPrefix);
+  const dstAnd = computeBitwiseAnd(andDstNode.ip, andPrefix);
+  const isSameNetAnd = srcAnd.netInt === dstAnd.netInt;
+  const isInternetPair =
+    andSrcNode.switchId === "wan" || andDstNode.switchId === "wan";
+  const andRouteKind: "same" | "diff-lan" | "internet" = isSameNetAnd
+    ? "same"
+    : isInternetPair
+      ? "internet"
+      : "diff-lan";
+  const inspectedNode = andTarget === "src" ? andSrcNode : andDstNode;
+  const inspectedAnd = andTarget === "src" ? srcAnd : dstAnd;
 
   useEffect(() => {
-    playSound("whoosh");
     if (stage === 1) {
-      setDoraIdx(0);
-      setDoraAuto(true);
+      setRouteScenario(0);
+      setSrcId("");
+      setDstId("");
+      setTraceActive(true);
+      setTraceSeq((s) => s + 1);
+      setSceneSeq((s) => s + 1);
+      playSound("whoosh");
+    } else if (stage === 2) {
+      setAndTarget("src");
+      setAndPrefix(24);
+      playSound("whoosh");
     }
   }, [stage]);
 
   useEffect(() => {
-    let raf = 0;
-    let last = performance.now();
+    if (stage !== 1) return;
+    setSceneBuilt(false);
+    const delay =
+      routeScenario === 0 ? 1500 : routeScenario === 1 ? 1560 : 1640;
+    const timer = window.setTimeout(() => setSceneBuilt(true), delay);
+    return () => window.clearTimeout(timer);
+  }, [stage, routeScenario, sceneSeq]);
 
-    const tick = (now: number) => {
-      const dt = Math.min(50, now - last);
-      last = now;
+  const handleSelectPrefix = (next: number) => {
+    demo.dismiss();
+    const clamped = Math.max(0, Math.min(32, Math.round(next)));
+    if (clamped === prefix) return;
+    setPrefix(clamped);
+    playSound("toggle");
+  };
 
-      setPacketT((prev) => {
-        const speed = stage === 1 ? 0.00058 : 0.00062;
-        const next = prev + dt * speed;
-        if (next >= 1) {
-          cycleCountRef.current += 1;
-          if (stage === 1 && doraAuto) {
-            setDoraIdx((d) => ((d + 1) % 4) as DoraPhase);
-          }
-          return 0;
-        }
-        return next;
-      });
+  const handleSelectScenario = (next: RouteScenarioId) => {
+    demo.dismiss();
+    setRouteScenario(next);
+    setSrcId("");
+    setDstId("");
+    setTraceActive(true);
+    setTraceSeq((s) => s + 1);
+    setSceneSeq((s) => s + 1);
+    playSound(next === 2 ? "process" : "toggle");
+  };
 
-      raf = window.requestAnimationFrame(tick);
+  const handleSourceChange = (nextSrcId: string) => {
+    demo.dismiss();
+    setSrcId(nextSrcId);
+    if (nextSrcId !== "" && nextSrcId === dstId) {
+      setDstId("");
+    }
+    setTraceActive(true);
+    setSceneBuilt(true);
+    setTraceSeq((s) => s + 1);
+    playSound("toggle");
+  };
+
+  const handleDestChange = (nextDstId: string) => {
+    demo.dismiss();
+    setDstId(nextDstId);
+    if (nextDstId !== "" && nextDstId === srcId) {
+      setSrcId("");
+    }
+    setTraceActive(true);
+    setSceneBuilt(true);
+    setTraceSeq((s) => s + 1);
+    playSound("toggle");
+  };
+
+  const renderScenarioNode = (node: ScenarioNodeDef, fallDelayMs: number) => {
+    const isSrc = Boolean(srcNode && node.id === srcNode.id);
+    const isDst = Boolean(dstNode && node.id === dstNode.id);
+    const role: "src" | "dst" | null = isSrc ? "src" : isDst ? "dst" : null;
+    const tone: HighlightTone = isSrc
+      ? "amber"
+      : isDst
+        ? (activeTrace?.tone ?? "emerald")
+        : null;
+    const badge = isSrc ? "SOURCE" : isDst ? "DEST" : undefined;
+    const onSelectNode = () => {
+      if (!srcNode) {
+        handleSourceChange(node.id);
+        return;
+      }
+      if (node.id === srcNode.id) return;
+      handleDestChange(node.id);
     };
 
-    raf = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(raf);
-  }, [stage, doraAuto]);
+    const px = node.sx + node.pillOffset[0];
+    const py = node.sy + node.pillOffset[1];
 
-  /* ==========================================================================
-     STAGE 0 COORDINATES: NETWORK (192.168.1.0/24) & 5 HOSTS (.1 – .5)
-     ========================================================================== */
-  const s0RouterPos: [number, number] = [-10, -15];
-  const s0PhonePos: [number, number] = [-275, -15];
-  const s0TabletPos: [number, number] = [245, -210];
-  const s0LaptopPos: [number, number] = [-15, 245];
-  const s0PrinterPos: [number, number] = [255, 215];
+    return (
+      <g
+        key={node.id}
+        className="route-node-fall"
+        style={{ animationDelay: `${fallDelayMs}ms` }}
+      >
+        {node.kind === "router" && (
+          <RealRouterStation
+            sx={node.sx}
+            sy={node.sy}
+            title={node.title}
+            ipLabel={node.ip}
+            badge="LAN"
+            highlightTone={tone}
+            roleBadge={badge}
+            onPress={onSelectNode}
+          />
+        )}
+        {node.kind === "laptop" && (
+          <RealLaptopStation
+            sx={node.sx}
+            sy={node.sy}
+            title={node.title}
+            ipLabel={node.ip}
+            clipId={`${clip}-${node.clipSuffix ?? node.id}`}
+            highlightTone={tone}
+            roleBadge={badge}
+            onPress={onSelectNode}
+          />
+        )}
+        {node.kind === "phone" && (
+          <RealPhoneStation
+            sx={node.sx}
+            sy={node.sy}
+            title={node.title}
+            ipLabel={node.ip}
+            highlightTone={tone}
+            roleBadge={badge}
+            onPress={onSelectNode}
+          />
+        )}
+        {node.kind === "printer" && (
+          <RealPrinterStation
+            sx={node.sx}
+            sy={node.sy}
+            title={node.title}
+            ipLabel={node.ip}
+            highlightTone={tone}
+            roleBadge={badge}
+            onPress={onSelectNode}
+          />
+        )}
+        {(node.kind === "pc" || node.kind === "ec2") && (
+          <RealPcRackStation
+            sx={node.sx}
+            sy={node.sy}
+            title={node.title}
+            ipLabel={node.ip}
+            lcdTop={node.kind === "ec2" ? "AWS EC2" : node.title.toUpperCase()}
+            lcdBot={node.ip}
+            isAwsEc2={node.kind === "ec2"}
+            highlightTone={tone}
+            roleBadge={badge}
+            onPress={onSelectNode}
+          />
+        )}
+        <IpCidrPill
+          sx={px}
+          sy={py}
+          ip={node.ip}
+          cidr={node.cidr}
+          role={role}
+          onClick={onSelectNode}
+        />
+      </g>
+    );
+  };
 
-  const s0Centers = [
-    project(s0RouterPos[0] + 88, s0RouterPos[1] + 74, 10),
-    project(s0PhonePos[0] + 86, s0PhonePos[1] + 69, 10),
-    project(s0TabletPos[0] + 86, s0TabletPos[1] + 69, 10),
-    project(s0LaptopPos[0] + 90, s0LaptopPos[1] + 70, 10),
-    project(s0PrinterPos[0] + 86, s0PrinterPos[1] + 70, 10),
-  ];
-
-  // Local P2P packet between Laptop (.4) -> Printer (.5) showing LAN hosts talk directly!
-  const [s0LapPt, s0PrnPt] = [s0Centers[3], s0Centers[4]];
-  const s0DotX = s0LapPt[0] + (s0PrnPt[0] - s0LapPt[0]) * packetT;
-  const s0DotY = s0LapPt[1] + (s0PrnPt[1] - s0LapPt[1]) * packetT;
-
-  /* ==========================================================================
-     STAGE 1 COORDINATES: DHCP DORA (Smartphone <-> Router DHCP Server)
-     ========================================================================== */
-  const s1PhonePos: [number, number] = [-165, 155];
-  const s1RouterPos: [number, number] = [135, -115];
-  const s1PhoneLink = project(s1PhonePos[0] + 150, s1PhonePos[1] + 30, 14);
-  const s1RouterLink = project(s1RouterPos[0] + 18, s1RouterPos[1] + 125, 14);
-  const activeDora = DORA_STEPS[doraIdx];
-  const doraFrom = activeDora.dir === "out" ? s1PhoneLink : s1RouterLink;
-  const doraTo = activeDora.dir === "out" ? s1RouterLink : s1PhoneLink;
-  const doraDotX = doraFrom[0] + (doraTo[0] - doraFrom[0]) * packetT;
-  const doraDotY = doraFrom[1] + (doraTo[1] - doraFrom[1]) * packetT;
-
-  /* ==========================================================================
-     STAGE 2 COORDINATES: LAN vs WAN (Offline Local Comm Works!)
-     ========================================================================== */
-  const s2LaptopPos: [number, number] = [-235, 225];
-  const s2PrinterPos: [number, number] = [30, 295];
-  const s2RouterPos: [number, number] = [-55, -25];
-  const s2WanPos: [number, number] = [295, -245];
-
-  const s2LapC = project(s2LaptopPos[0] + 155, s2LaptopPos[1] + 70, 12);
-  const s2PrnC = project(s2PrinterPos[0] + 20, s2PrinterPos[1] + 70, 12);
-  const s2RtrC = project(s2RouterPos[0] + 155, s2RouterPos[1] + 35, 14);
-  const s2WanC = project(s2WanPos[0] + 20, s2WanPos[1] + 115, 14);
-
-  const lanDotX = s2LapC[0] + (s2PrnC[0] - s2LapC[0]) * packetT;
-  const lanDotY = s2LapC[1] + (s2PrnC[1] - s2LapC[1]) * packetT;
-  const wanDotX = s2RtrC[0] + (s2WanC[0] - s2RtrC[0]) * packetT;
-  const wanDotY = s2RtrC[1] + (s2WanC[1] - s2RtrC[1]) * packetT;
-
-  /* ==========================================================================
-     STAGE 3 COORDINATES: 4 OCTET CUBOIDS (192 . 168 . 1 . X / 24)
-     ========================================================================== */
-  const SAMPLE_HOST_OCTETS = [
-    { val: 10, role: "Workstation (.10)" },
-    { val: 1, role: "Router LAN (.1)" },
-    { val: 2, role: "Smartphone (.2)" },
-    { val: 3, role: "Laptop (.3)" },
-    { val: 5, role: "Printer (.5)" },
-  ] as const;
-  const curHostSample = SAMPLE_HOST_OCTETS[sampleHostOctetIdx];
-  const s3Octets = [192, 168, 1, curHostSample.val] as const;
-  const S3_CUBOIDS = Array.from({ length: 4 }, (_, idx) => ({
-    idx,
-    x: 195 + idx * 72,
-    y: 45,
-    z: 0,
-    w: 58,
-    d: 58,
-    h: 15,
-  }));
-  const S3_TOP_CENTERS = S3_CUBOIDS.map((c) =>
-    project(c.x + c.w * 0.6, c.y + c.d * 0.2, c.z + c.h),
-  );
-
-  /* ==========================================================================
-     STAGE 5 DATA: SELECTED CIDR ENTRY (/0, /8, /16, /24 .. /30)
-     ========================================================================== */
-  const activePrefix = CIDR_PREFIX_TABLE[selectedPrefixIdx] ?? CIDR_PREFIX_TABLE[3];
-  const S5_MASK_CUBOIDS = Array.from({ length: 4 }, (_, idx) => ({
-    idx,
-    x: -45 + idx * 66,
-    y: 155,
-    z: 0,
-    w: 54,
-    d: 54,
-    h: 14,
-  }));
-
-  /* ==========================================================================
-     STAGE 6 COORDINATES: CLOUD VPC 10.0.0.0/16 -> 3 x /24 SUBNETS
-     ========================================================================== */
-  const s6PubPos: [number, number] = [-265, 5];
-  const s6AppPos: [number, number] = [5, 5];
-  const s6DbPos: [number, number] = [275, 5];
-  const s6PubC = project(s6PubPos[0] + 165, s6PubPos[1] + 74, 14);
-  const s6AppL = project(s6AppPos[0] + 12, s6AppPos[1] + 74, 14);
-  const s6AppR = project(s6AppPos[0] + 165, s6AppPos[1] + 74, 14);
-  const s6DbL = project(s6DbPos[0] + 12, s6DbPos[1] + 74, 14);
-
-  const vpcSeg = packetT < 0.5 ? packetT * 2 : (packetT - 0.5) * 2;
-  const vpcDotX =
-    packetT < 0.5
-      ? s6PubC[0] + (s6AppL[0] - s6PubC[0]) * vpcSeg
-      : s6AppR[0] + (s6DbL[0] - s6AppR[0]) * vpcSeg;
-  const vpcDotY =
-    packetT < 0.5
-      ? s6PubC[1] + (s6AppL[1] - s6PubC[1]) * vpcSeg
-      : s6AppR[1] + (s6DbL[1] - s6AppR[1]) * vpcSeg;
+  // Group active nodes for clean dropdown optgroups
+  const groupedNodes = scenarioNodes.reduce<
+    Array<{ label: string; items: ScenarioNodeDef[] }>
+  >((acc, node) => {
+    let grp = acc.find((g) => g.label === node.groupLabel);
+    if (!grp) {
+      grp = { label: node.groupLabel, items: [] };
+      acc.push(grp);
+    }
+    grp.items.push(node);
+    return acc;
+  }, []);
 
   return (
     <div
@@ -1706,1926 +1014,2364 @@ export default function NetworksHostsCidrDiagram({
     >
       <Plate
         {...demo.plate}
+        fig={`Step ${stage + 1} of 3`}
+        name={
+          stage === 0
+            ? "1. Finding the Subnet Mask & Why We Need It"
+            : stage === 1
+              ? "2. Same Network vs Different Network vs Internet Routing"
+              : "3. Bitwise AND (&) Subnetting: Comparing Network Portions"
+        }
         viewBox={camera.viewBox}
-        className="fig-dns-scene fig-security-key fig-firewall-rack"
-        label={`Step ${stage + 1} of 7: Interactive 3D isometric visualization of Networks, Hosts, DHCP DORA, LAN vs WAN, CIDR Notation, Host Math, and Cloud Subnets.`}
+        className="fig-dns-scene fig-security-key fig-firewall-rack fig-checkout-till"
+        label={
+          stage === 0
+            ? `Subnet Mask finder for CIDR /${maskInfo.prefix} (${maskInfo.maskStr}) with 4 interactive 8-bit octet panels, 3D cuboids, and Q1 explanation.`
+            : stage === 1
+              ? srcNode && dstNode
+                ? `Interactive multi-network routing lab comparing ${srcNode.ip} to ${dstNode.ip}.`
+                : "Interactive multi-network routing lab: select Source and Destination devices to trace the route."
+              : `Bitwise AND subnetting check for ${andSrcNode.ip} and ${andDstNode.ip} under /${andPrefix} (${andMaskInfo.maskStr}).`
+        }
       >
         <IsoGridBackground viewBox={camera.viewBox} />
         <g ref={demo.ref}>
           {/* =================================================================
-              STEP 1 (stage === 0): WHAT IS A NETWORK vs WHAT IS A HOST?
+              STAGE 0 (STEP 1): FINDING THE SUBNET MASK (/0–/32) + Q1 CARD
              ================================================================= */}
           {stage === 0 && (
-            <g key="stage-0-network-vs-hosts">
-              {/* Isometric Network Boundary Halo around all 5 connected devices */}
-              <ellipse
-                cx={-45}
-                cy={125}
-                rx={445}
-                ry={225}
-                fill="rgba(59, 130, 246, 0.055)"
-                stroke="#3b82f6"
-                strokeWidth={2.2}
-                strokeDasharray="10 7"
-              />
+            <g key="stage-0-subnet-mask">
+          {/* 1. Four Interactive 8-Bit Octet Panels (Weights 128..1 + Clickable Bit Tiles) */}
+          {CUBOID_LAYOUT.map(({ octIdx, panelX, panelCx, boxX, boxY }) => {
+            const maskVal = maskInfo.maskOctets[octIdx]!;
+            const isFullNet = maskVal === 255;
+            const isSplit = maskVal > 0 && maskVal < 255;
+            const cuboidCls = isFullNet
+              ? "octet-cuboid-0"
+              : isSplit
+                ? "octet-cuboid-3"
+                : "octet-cuboid-1";
+            const dropPath = `M ${panelCx} ${PANEL_Y + PANEL_H + 4} L ${panelCx} 200`;
+            const octetPreset = (octIdx + 1) * 8;
 
-              {/* Top Network Identifier Pill */}
-              <g transform="translate(-45, -135)">
-                <rect
-                  x={-165}
-                  y={-15}
-                  width={330}
-                  height={32}
-                  rx={16}
-                  fill="#1e1b18"
-                  opacity={0.14}
-                />
-                <rect
-                  x={-165}
-                  y={-17}
-                  width={330}
-                  height={32}
-                  rx={16}
-                  fill="#dbeafe"
-                  stroke="#1e1b18"
-                  strokeWidth={1.8}
-                />
-                <text
-                  x={0}
-                  y={3.5}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={11}
-                  fontWeight={800}
-                  fontFamily="'DM Mono', monospace"
-                >
-                  NETWORK: 192.168.1.0/24 (5 Connected Devices)
-                </text>
-              </g>
-
-              {/* Radial Lines from Router (.1) to all 4 Hosts (.2, .3, .4, .5) */}
-              {[1, 2, 3, 4].map((hIdx) => (
-                <line
-                  key={`s0-link-${hIdx}`}
-                  x1={s0Centers[0][0]}
-                  y1={s0Centers[0][1]}
-                  x2={s0Centers[hIdx][0]}
-                  y2={s0Centers[hIdx][1]}
-                  stroke={
-                    selectedHostIdx === hIdx ? "#2563eb" : "var(--ink, #1e1b18)"
-                  }
-                  strokeWidth={selectedHostIdx === hIdx ? 3 : 2.1}
-                  opacity={selectedHostIdx === hIdx ? 0.95 : 0.45}
-                  strokeLinecap="round"
-                />
-              ))}
-
-              {/* Direct Local LAN Peer-to-Peer Packet (Laptop .4 -> Printer .5 without Internet!) */}
-              <line
-                x1={s0LapPt[0]}
-                y1={s0LapPt[1]}
-                x2={s0PrnPt[0]}
-                y2={s0PrnPt[1]}
-                stroke="#10b981"
-                strokeWidth={2.4}
-                strokeDasharray="6 5"
-              />
-              <circle
-                cx={s0DotX}
-                cy={s0DotY}
-                r={9.5}
-                fill="rgba(16, 185, 129, 0.3)"
-              />
-              <circle
-                cx={s0DotX}
-                cy={s0DotY}
-                r={5.4}
-                fill="#10b981"
-                stroke="#ffffff"
-                strokeWidth={1.6}
-              />
-
-              {/* Render the 5 Hardware Devices in Isometric Depth Order */}
-              <IsoSmartDeviceStation
-                ox={s0TabletPos[0]}
-                oy={s0TabletPos[1]}
-                title="Tablet"
-                ipLabel="IP = 192.168.1.3"
-                screenHeader="HOST #2 · TABLET"
-                screenSub="192.168.1.3"
-                isTablet
-                highlighted={selectedHostIdx === 2}
-                onPress={() => {
-                  setSelectedHostIdx(2);
-                  playSound("toggle");
-                }}
-              />
-              <IsoSmartDeviceStation
-                ox={s0PhonePos[0]}
-                oy={s0PhonePos[1]}
-                title="Smartphone"
-                ipLabel="IP = 192.168.1.2"
-                screenHeader="HOST #1 · PHONE"
-                screenSub="192.168.1.2"
-                highlighted={selectedHostIdx === 1}
-                onPress={() => {
-                  setSelectedHostIdx(1);
-                  playSound("toggle");
-                }}
-              />
-              <IsoRouterStation
-                ox={s0RouterPos[0]}
-                oy={s0RouterPos[1]}
-                title="Router LAN"
-                ipLabel="IP = 192.168.1.1"
-                lcdTop="NETWORK /24"
-                lcdBot="192.168.1.1"
-                highlighted={selectedHostIdx === 0}
-                onPress={() => {
-                  setSelectedHostIdx(0);
-                  playSound("toggle");
-                }}
-                clipId={`${clip}-s0r`}
-              />
-              <IsoPrinterMiniStation
-                ox={s0PrinterPos[0]}
-                oy={s0PrinterPos[1]}
-                title="Printer"
-                ipLabel="IP = 192.168.1.5"
-                highlighted={selectedHostIdx === 4}
-                onPress={() => {
-                  setSelectedHostIdx(4);
-                  playSound("complete");
-                }}
-              />
-              <IsoLaptopStation
-                ox={s0LaptopPos[0]}
-                oy={s0LaptopPos[1]}
-                title="Laptop"
-                ipLabel="IP = 192.168.1.4"
-                screenBadge="IP 192.168.1.4"
-                highlighted={selectedHostIdx === 3}
-                onPress={() => {
-                  setSelectedHostIdx(3);
-                  playSound("toggle");
-                }}
-                clipId={`${clip}-s0l`}
-              />
-
-              {/* Right-Side Signature Comparison Cards: Network vs Selected Host */}
-              <g transform="translate(455, -85)" className="animate-card-slide">
-                <rect
-                  x={3}
-                  y={4}
-                  width={330}
-                  height={98}
-                  rx={8}
-                  fill="#1e1b18"
-                  opacity={0.14}
-                />
-                <rect
-                  x={0}
-                  y={0}
-                  width={330}
-                  height={98}
-                  rx={8}
-                  fill="#f6ebd1"
-                  stroke="#1e1b18"
-                  strokeWidth={1.7}
-                />
-                <rect
-                  x={14}
-                  y={10}
-                  width={302}
-                  height={23}
-                  rx={4.5}
-                  fill="#dbeafe"
-                  stroke="#93c5fd"
-                  strokeWidth={1}
-                />
-                <text
-                  x={165}
-                  y={25.5}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={11}
-                  fontWeight={800}
-                  fontFamily="'Space Grotesk', sans-serif"
-                >
-                  NETWORK (The Whole Group)
-                </text>
-                <text
-                  x={165}
-                  y={54}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={13}
-                  fontWeight={800}
-                  fontFamily="'DM Mono', monospace"
-                >
-                  192.168.1.0/24
-                </text>
-                <text
-                  x={165}
-                  y={77}
-                  textAnchor="middle"
-                  fill="#4a433b"
-                  fontSize={9.6}
-                  fontWeight={600}
-                  fontFamily="'Space Grotesk', sans-serif"
-                >
-                  Collection of interconnected devices (works offline!)
-                </text>
-              </g>
-
-              <g transform="translate(455, 35)" className="animate-card-slide">
-                <rect
-                  x={3}
-                  y={4}
-                  width={330}
-                  height={114}
-                  rx={8}
-                  fill="#1e1b18"
-                  opacity={0.14}
-                />
-                <rect
-                  x={0}
-                  y={0}
-                  width={330}
-                  height={114}
-                  rx={8}
-                  fill="#f6ebd1"
-                  stroke="#1e1b18"
-                  strokeWidth={1.7}
-                />
-                <rect
-                  x={14}
-                  y={10}
-                  width={302}
-                  height={23}
-                  rx={4.5}
-                  fill="#e7bfd7"
-                  stroke="#c59ab4"
-                  strokeWidth={1}
-                />
-                <text
-                  x={165}
-                  y={25.5}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={11}
-                  fontWeight={800}
-                  fontFamily="'Space Grotesk', sans-serif"
-                >
-                  {`SELECTED HOST (${NETWORK_HOSTS[selectedHostIdx].name})`}
-                </text>
-                <text
-                  x={165}
-                  y={55}
-                  textAnchor="middle"
-                  fill="#059669"
-                  fontSize={13.5}
-                  fontWeight={800}
-                  fontFamily="'DM Mono', monospace"
-                >
-                  {NETWORK_HOSTS[selectedHostIdx].ip}
-                </text>
-                <text
-                  x={165}
-                  y={78}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={9.6}
-                  fontWeight={700}
-                  fontFamily="'Space Grotesk', sans-serif"
-                >
-                  Individual participant with its own IP interface
-                </text>
-                <text
-                  x={165}
-                  y={97}
-                  textAnchor="middle"
-                  fill="#6e675b"
-                  fontSize={8.8}
-                  fontWeight={700}
-                  fontFamily="'DM Mono', monospace"
-                >
-                  Click any 3D device on the left to inspect its Host IP!
-                </text>
-              </g>
-            </g>
-          )}
-
-          {/* =================================================================
-              STEP 2 (stage === 1): DHCP & THE 4-STAGE DORA HANDSHAKE
-             ================================================================= */}
-          {stage === 1 && (
-            <g key="stage-1-dhcp-dora">
-              {/* Clickable Top DORA 4-Stage Selector Bar */}
-              <g transform="translate(155, -135)">
-                {DORA_STEPS.map((st, idx) => {
-                  const xOff = (idx - 1.5) * 146;
-                  const active = doraIdx === idx;
-                  return (
-                    <g
-                      key={st.letter}
-                      transform={`translate(${xOff}, 0)`}
-                      style={{ cursor: "pointer" }}
-                      onClick={() => {
-                        setDoraAuto(false);
-                        setDoraIdx(idx as DoraPhase);
-                        setPacketT(0.5);
-                        playSound("toggle");
-                      }}
-                    >
-                      <rect
-                        x={-66}
-                        y={-15}
-                        width={132}
-                        height={32}
-                        rx={16}
-                        fill={active ? st.bg : "#f6ebd1"}
-                        stroke={active ? st.border : "#1e1b18"}
-                        strokeWidth={active ? 2.3 : 1.5}
-                      />
-                      <circle cx={-48} cy={1} r={9.5} fill={st.color} />
-                      <text
-                        x={-48}
-                        y={4.5}
-                        textAnchor="middle"
-                        fill="#ffffff"
-                        fontSize={10}
-                        fontWeight={800}
-                        fontFamily="'Space Grotesk', sans-serif"
-                      >
-                        {st.letter}
-                      </text>
-                      <text
-                        x={10}
-                        y={4.5}
-                        textAnchor="middle"
-                        fill="#1e1b18"
-                        fontSize={10.2}
-                        fontWeight={800}
-                        fontFamily="'Space Grotesk', sans-serif"
-                      >
-                        {st.name}
-                      </text>
-                    </g>
-                  );
-                })}
-              </g>
-
-              {/* Wireless DHCP Link Line + Moving DORA Packet Dot */}
-              <line
-                x1={s1PhoneLink[0]}
-                y1={s1PhoneLink[1]}
-                x2={s1RouterLink[0]}
-                y2={s1RouterLink[1]}
-                stroke="var(--ink, #1e1b18)"
-                strokeWidth={2.6}
-                strokeDasharray="7 5"
-              />
-              <circle
-                cx={doraDotX}
-                cy={doraDotY}
-                r={12}
-                fill={activeDora.color}
-                opacity={0.28}
-              />
-              <circle
-                cx={doraDotX}
-                cy={doraDotY}
-                r={6.5}
-                fill={activeDora.color}
-                stroke="#ffffff"
-                strokeWidth={1.8}
-              />
-
-              {/* Active DORA Packet Callout Pill above the Link */}
-              <g
-                transform={`translate(${(s1PhoneLink[0] + s1RouterLink[0]) / 2}, ${(s1PhoneLink[1] + s1RouterLink[1]) / 2 - 28})`}
-              >
-                <rect
-                  x={-132}
-                  y={-14}
-                  width={264}
-                  height={28}
-                  rx={14}
-                  fill={activeDora.bg}
-                  stroke={activeDora.border}
-                  strokeWidth={2}
-                />
-                <text
-                  x={0}
-                  y={4}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={10}
-                  fontWeight={800}
-                  fontFamily="'DM Mono', monospace"
-                >
-                  {activeDora.msg}
-                </text>
-              </g>
-
-              {/* Router DHCP Server (192.168.1.1) & Joining Smartphone */}
-              <IsoRouterStation
-                ox={s1RouterPos[0]}
-                oy={s1RouterPos[1]}
-                title="DHCP Server"
-                ipLabel="IP = 192.168.1.1"
-                lcdTop="DHCP POOL /24"
-                lcdBot=".2 TO .254"
-                highlighted={doraIdx === 1 || doraIdx === 3}
-                onPress={() => {
-                  setDoraAuto(true);
-                  playSound("process");
-                }}
-                clipId={`${clip}-s1r`}
-              />
-              <IsoSmartDeviceStation
-                ox={s1PhonePos[0]}
-                oy={s1PhonePos[1]}
-                title="Smartphone"
-                ipLabel={
-                  doraIdx === 3 ? "IP = 192.168.1.2" : "Requesting DHCP..."
-                }
-                screenHeader={
-                  doraIdx === 3 ? "● LEASE ACTIVE" : `STEP ${doraIdx + 1}: ${activeDora.name.toUpperCase()}`
-                }
-                screenSub={doraIdx === 3 ? "192.168.1.2" : "0.0.0.0"}
-                highlighted={doraIdx === 3}
-                onPress={() => {
-                  setDoraAuto(false);
-                  setDoraIdx(((doraIdx + 1) % 4) as DoraPhase);
-                  playSound("toggle");
-                }}
-              />
-
-              {/* Right-Side DHCP Lease Configuration Card */}
-              <g transform="translate(385, 18)" className="animate-card-slide">
-                <rect
-                  x={3}
-                  y={4}
-                  width={350}
-                  height={166}
-                  rx={8}
-                  fill="#1e1b18"
-                  opacity={0.14}
-                />
-                <rect
-                  x={0}
-                  y={0}
-                  width={350}
-                  height={166}
-                  rx={8}
-                  fill="#f6ebd1"
-                  stroke="#1e1b18"
-                  strokeWidth={1.7}
-                />
-                <rect
-                  x={14}
-                  y={10}
-                  width={322}
-                  height={24}
-                  rx={4.5}
-                  fill={doraIdx === 3 ? "#86efac" : "#e7bfd7"}
-                  stroke="#1e1b18"
-                  strokeWidth={1}
-                />
-                <text
-                  x={175}
-                  y={26}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={10.8}
-                  fontWeight={800}
-                  fontFamily="'Space Grotesk', sans-serif"
-                >
-                  DHCP LEASE CONFIGURATION PACK
-                </text>
-                {[
-                  ["Assigned Host IP:", "192.168.1.2 (Temporary Lease)"],
-                  ["Subnet Mask:", "255.255.255.0 (/24)"],
-                  ["Default Gateway:", "192.168.1.1 (Router LAN)"],
-                  ["DNS Resolver:", "192.168.1.1 / ISP DNS"],
-                ].map(([k, v], i) => (
-                  <g key={k} transform={`translate(18, ${54 + i * 26})`}>
-                    <text
+            return (
+              <g key={`mask-octet-${octIdx}`}>
+                {/* Top Octet Panel (outer translate wraps inner animate-pill-pop) */}
+                <g transform={`translate(${panelX}, ${PANEL_Y})`}>
+                  <g
+                    className="animate-pill-pop"
+                    style={{ animationDelay: `${octIdx * 75}ms` }}
+                  >
+                    <rect
+                      x={2.5}
+                      y={3.5}
+                      width={PANEL_W}
+                      height={PANEL_H}
+                      rx={8}
+                      fill="#1e1b18"
+                      opacity={0.14}
+                    />
+                    <rect
                       x={0}
                       y={0}
-                      fill="#57524a"
-                      fontSize={9.6}
-                      fontWeight={700}
+                      width={PANEL_W}
+                      height={PANEL_H}
+                      rx={8}
+                      fill="#f6ebd1"
+                      stroke={isSplit ? "#1d4ed8" : "#1e1b18"}
+                      strokeWidth={isSplit ? 2 : 1.5}
+                    />
+
+                    {/* Panel Header: Octet Title + Decimal Value Badge */}
+                    <text
+                      x={12}
+                      y={18}
+                      fill="#1e1b18"
+                      fontSize={10.8}
+                      fontWeight={800}
                       fontFamily="'Space Grotesk', sans-serif"
                     >
-                      {k}
+                      {`Octet ${octIdx + 1}`}
                     </text>
+                    <rect
+                      x={PANEL_W - 60}
+                      y={6}
+                      width={50}
+                      height={17}
+                      rx={5}
+                      fill={
+                        isFullNet
+                          ? "#cfe0f5"
+                          : isSplit
+                            ? "#fef3c7"
+                            : "#d1fae5"
+                      }
+                      stroke="#1e1b18"
+                      strokeWidth={1}
+                    />
                     <text
-                      x={314}
-                      y={0}
-                      textAnchor="end"
-                      fill="#1e1b18"
-                      fontSize={9.8}
+                      x={PANEL_W - 35}
+                      y={18}
+                      textAnchor="middle"
+                      fill="#111111"
+                      fontSize={10}
                       fontWeight={800}
                       fontFamily="'DM Mono', monospace"
                     >
-                      {v}
+                      {`= ${maskVal}`}
                     </text>
+
+                    {/* 8 Bit Weights (128 .. 1) + Interactive Clickable Bit Tiles (1 / 0) */}
+                    {BIT_WEIGHTS.map((weight, bIdx) => {
+                      const globalBit = octIdx * 8 + bIdx;
+                      const isOne = globalBit < prefix;
+                      const bx = 9 + bIdx * 26;
+                      return (
+                        <g
+                          key={`mask-bit-${globalBit}`}
+                          transform={`translate(${bx}, 27)`}
+                          style={{ cursor: "pointer" }}
+                          onClick={() => {
+                            const nextP =
+                              globalBit === 0 && prefix === 1
+                                ? 0
+                                : globalBit + 1;
+                            handleSelectPrefix(nextP);
+                          }}
+                        >
+                          <text
+                            x={11.5}
+                            y={11}
+                            textAnchor="middle"
+                            fill={isOne ? "#1d4ed8" : "#6e675b"}
+                            fontSize={7.8}
+                            fontWeight={isOne ? 800 : 600}
+                            fontFamily="'DM Mono', monospace"
+                          >
+                            {weight}
+                          </text>
+                          <rect
+                            x={0}
+                            y={17}
+                            width={23}
+                            height={35}
+                            rx={4.5}
+                            fill={isOne ? "#3b82f6" : "#bbf7d0"}
+                            stroke={isOne ? "#1e3a8a" : "#15803d"}
+                            strokeWidth={1.2}
+                          />
+                          <text
+                            x={11.5}
+                            y={39.5}
+                            textAnchor="middle"
+                            fill={isOne ? "#ffffff" : "#14532d"}
+                            fontSize={12}
+                            fontWeight={800}
+                            fontFamily="'DM Mono', monospace"
+                          >
+                            {isOne ? "1" : "0"}
+                          </text>
+                        </g>
+                      );
+                    })}
                   </g>
-                ))}
-              </g>
-            </g>
-          )}
+                </g>
 
-          {/* =================================================================
-              STEP 3 (stage === 2): LAN vs WAN & OFFLINE LOCAL COMMUNICATION
-             ================================================================= */}
-          {stage === 2 && (
-            <g key="stage-2-lan-vs-wan">
-              {/* Left LAN Isometric Zone */}
-              <ellipse
-                cx={-185}
-                cy={165}
-                rx={335}
-                ry={175}
-                fill="rgba(16, 185, 129, 0.08)"
-                stroke="#10b981"
-                strokeWidth={2.2}
-                strokeDasharray="9 6"
-              />
-              <g transform="translate(-185, -35)">
-                <rect
-                  x={-145}
-                  y={-14}
-                  width={290}
-                  height={28}
-                  rx={14}
-                  fill="#d1fae5"
-                  stroke="#059669"
-                  strokeWidth={1.8}
-                />
-                <text
-                  x={0}
-                  y={4}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={10.2}
-                  fontWeight={800}
-                  fontFamily="'Space Grotesk', sans-serif"
-                >
-                  LAN — Local Area Network (Home / Office / Lab)
-                </text>
-              </g>
-
-              {/* Right WAN Isometric Zone */}
-              <ellipse
-                cx={525}
-                cy={25}
-                rx={210}
-                ry={125}
-                fill="rgba(99, 102, 241, 0.08)"
-                stroke="#6366f1"
-                strokeWidth={2.2}
-                strokeDasharray="9 6"
-              />
-              <g transform="translate(525, -120)">
-                <rect
-                  x={-135}
-                  y={-14}
-                  width={270}
-                  height={28}
-                  rx={14}
-                  fill="#e0e7ff"
-                  stroke="#4f46e5"
-                  strokeWidth={1.8}
-                />
-                <text
-                  x={0}
-                  y={4}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={10.2}
-                  fontWeight={800}
-                  fontFamily="'Space Grotesk', sans-serif"
-                >
-                  WAN — Wide Area Network (Global Internet)
-                </text>
-              </g>
-
-              {/* WAN Uplink Cable (Router <-> WAN Internet) + Clickable Online/Offline Toggle */}
-              <line
-                x1={s2RtrC[0]}
-                y1={s2RtrC[1]}
-                x2={s2WanC[0]}
-                y2={s2WanC[1]}
-                stroke={wanOnline ? "#6366f1" : "#ef4444"}
-                strokeWidth={3}
-                strokeDasharray={wanOnline ? "none" : "8 7"}
-              />
-              {wanOnline && (
-                <>
-                  <circle
-                    cx={wanDotX}
-                    cy={wanDotY}
-                    r={10}
-                    fill="rgba(99, 102, 241, 0.3)"
+                {/* Straight Vertical Drop Arrow -> 3D Subnet Mask Cuboid */}
+                <g>
+                  <path
+                    d={dropPath}
+                    fill="none"
+                    stroke={isFullNet || isSplit ? "#1d4ed8" : "var(--ink, #1e1b18)"}
+                    strokeWidth={isSplit ? 2.4 : 1.9}
+                    strokeLinecap="round"
                   />
-                  <circle
-                    cx={wanDotX}
-                    cy={wanDotY}
-                    r={5.5}
-                    fill="#4f46e5"
-                    stroke="#ffffff"
-                    strokeWidth={1.6}
+                  <path
+                    d={`M ${panelCx} 204 L ${panelCx - 4.4} 195.5 L ${panelCx} 197.2 L ${panelCx + 4.4} 195.5 Z`}
+                    fill={isFullNet || isSplit ? "#1d4ed8" : "var(--ink, #1e1b18)"}
                   />
-                </>
-              )}
-
-              {/* Interactive WAN Status Toggle Button on the WAN Link */}
-              <g
-                transform={`translate(${(s2RtrC[0] + s2WanC[0]) / 2}, ${(s2RtrC[1] + s2WanC[1]) / 2 - 22})`}
-                style={{ cursor: "pointer" }}
-                onClick={() => {
-                  setWanOnline((v) => !v);
-                  playSound("toggle");
-                }}
-              >
-                <rect
-                  x={-118}
-                  y={-14}
-                  width={236}
-                  height={28}
-                  rx={14}
-                  fill={wanOnline ? "#e0e7ff" : "#fee2e2"}
-                  stroke={wanOnline ? "#4338ca" : "#dc2626"}
-                  strokeWidth={2}
-                />
-                <text
-                  x={0}
-                  y={4}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={9.6}
-                  fontWeight={800}
-                  fontFamily="'DM Mono', monospace"
-                >
-                  {wanOnline
-                    ? "🌐 Internet UP (Click to Cut WAN)"
-                    : "✕ Internet DOWN (Click to Restore)"}
-                </text>
-              </g>
-
-              {/* Local LAN Cable & Uninterrupted Green Packet (Laptop .4 -> Printer .5) */}
-              <line
-                x1={s2LapC[0]}
-                y1={s2LapC[1]}
-                x2={s2PrnC[0]}
-                y2={s2PrnC[1]}
-                stroke="#10b981"
-                strokeWidth={3.2}
-              />
-              <circle
-                cx={lanDotX}
-                cy={lanDotY}
-                r={10.5}
-                fill="rgba(16, 185, 129, 0.32)"
-              />
-              <circle
-                cx={lanDotX}
-                cy={lanDotY}
-                r={5.8}
-                fill="#10b981"
-                stroke="#ffffff"
-                strokeWidth={1.7}
-              />
-
-              {/* Hardware Stations */}
-              <IsoServerRackStation
-                ox={s2WanPos[0]}
-                oy={s2WanPos[1]}
-                title="The Internet"
-                ipLabel="WAN (Cities/World)"
-                badgeText="WAN"
-                lcdTop={wanOnline ? "WAN ONLINE" : "LINK OFFLINE"}
-                lcdBot="GLOBAL ISP"
-                highlighted={wanOnline}
-                onPress={() => {
-                  setWanOnline((v) => !v);
-                  playSound("toggle");
-                }}
-              />
-              <IsoRouterStation
-                ox={s2RouterPos[0]}
-                oy={s2RouterPos[1]}
-                title="Home Router"
-                ipLabel="IP = 192.168.1.1"
-                lcdTop="LAN GATEWAY"
-                lcdBot={wanOnline ? "WAN + LAN OK" : "LAN ONLY OK"}
-                highlighted={!wanOnline}
-                onPress={() => {
-                  setWanOnline((v) => !v);
-                  playSound("toggle");
-                }}
-                clipId={`${clip}-s2r`}
-              />
-              <IsoLaptopStation
-                ox={s2LaptopPos[0]}
-                oy={s2LaptopPos[1]}
-                title="Laptop"
-                ipLabel="IP = 192.168.1.4"
-                screenBadge="PRINT -> .1.5"
-                highlighted
-                clipId={`${clip}-s2l`}
-              />
-              <IsoPrinterMiniStation
-                ox={s2PrinterPos[0]}
-                oy={s2PrinterPos[1]}
-                title="LAN Printer"
-                ipLabel="IP = 192.168.1.5"
-                highlighted
-              />
-
-              {/* Bottom-Right Proof Banner */}
-              <g transform="translate(325, 195)" className="animate-card-slide">
-                <rect
-                  x={3}
-                  y={4}
-                  width={410}
-                  height={76}
-                  rx={8}
-                  fill="#1e1b18"
-                  opacity={0.14}
-                />
-                <rect
-                  x={0}
-                  y={0}
-                  width={410}
-                  height={76}
-                  rx={8}
-                  fill="#f6ebd1"
-                  stroke="#1e1b18"
-                  strokeWidth={1.7}
-                />
-                <rect
-                  x={14}
-                  y={10}
-                  width={382}
-                  height={22}
-                  rx={4.5}
-                  fill="#d1fae5"
-                  stroke="#059669"
-                  strokeWidth={1}
-                />
-                <text
-                  x={205}
-                  y={25}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={10.5}
-                  fontWeight={800}
-                  fontFamily="'Space Grotesk', sans-serif"
-                >
-                  LOCAL LAN WORKS EVEN WITHOUT INTERNET!
-                </text>
-                <text
-                  x={205}
-                  y={54}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={10}
-                  fontWeight={700}
-                  fontFamily="'DM Mono', monospace"
-                >
-                  {wanOnline
-                    ? "Try clicking the WAN link above to disconnect Internet!"
-                    : "WAN is OFF — yet Laptop (.4) still prints to Printer (.5)!"}
-                </text>
-              </g>
-            </g>
-          )}
-
-          {/* =================================================================
-              STEP 4 (stage === 3): NETWORK PORTION vs HOST PORTION & CIDR /24
-             ================================================================= */}
-          {stage === 3 && (
-            <g key="stage-3-cidr-24-octets">
-              {/* Top CIDR Slash Notation Banner */}
-              <g transform="translate(215, -55)">
-                <rect
-                  x={-155}
-                  y={-17}
-                  width={310}
-                  height={36}
-                  rx={18}
-                  fill="#1e1b18"
-                  opacity={0.14}
-                />
-                <rect
-                  x={-155}
-                  y={-19}
-                  width={310}
-                  height={36}
-                  rx={18}
-                  fill="#f8e8bf"
-                  stroke="#1e1b18"
-                  strokeWidth={1.9}
-                />
-                <text
-                  x={0}
-                  y={4}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={13}
-                  fontWeight={800}
-                  fontFamily="'DM Mono', monospace"
-                >
-                  {`CIDR: 192.168.1.${curHostSample.val} / 24`}
-                </text>
-              </g>
-
-              {/* Elbow Arrows from each of the 4 Cuboids to Network/Host Portion Binary Rows */}
-              {S3_CUBOIDS.map((_, idx) => {
-                const [sx, sy] = S3_TOP_CENTERS[idx];
-                const isNet = idx < 3;
-                const rowY = 55 + idx * 44;
-                const labelX = 560;
-                const binX = 745;
-                const octVal = s3Octets[idx];
-
-                return (
-                  <g key={`s3-row-${idx}`}>
-                    <path
-                      d={`M ${sx} ${sy - 2} L ${sx} ${rowY} L ${labelX - 66} ${rowY}`}
-                      fill="none"
-                      stroke={isNet ? "#2563eb" : "#059669"}
-                      strokeWidth={2.2}
-                      strokeLinecap="round"
-                      className="animate-draw-arrow"
+                  <g>
+                    <circle
+                      r={3.1}
+                      fill={isFullNet || isSplit ? "#3b82f6" : "#10b981"}
+                      stroke="#ffffff"
+                      strokeWidth={1}
                     />
-                    <g transform={`translate(${labelX}, ${rowY})`}>
-                      <rect
-                        x={-62}
-                        y={-14}
-                        width={124}
-                        height={28}
-                        rx={14}
-                        fill={isNet ? "#dbeafe" : "#d1fae5"}
-                        stroke={isNet ? "#2563eb" : "#059669"}
-                        strokeWidth={1.8}
-                      />
-                      <text
-                        x={0}
-                        y={-2}
-                        textAnchor="middle"
-                        fill="#1e1b18"
-                        fontSize={8.2}
-                        fontWeight={800}
-                        fontFamily="'Space Grotesk', sans-serif"
-                      >
-                        {isNet ? `Network Octet ${idx + 1}` : "Host Octet 4"}
-                      </text>
-                      <text
-                        x={0}
-                        y={8.5}
-                        textAnchor="middle"
-                        fill="#4a433b"
-                        fontSize={7.5}
-                        fontWeight={700}
-                        fontFamily="'DM Mono', monospace"
-                      >
-                        {isNet ? "8 Fixed Bits" : "8 Host Bits"}
-                      </text>
-                    </g>
-
-                    <line
-                      x1={labelX + 64}
-                      y1={rowY}
-                      x2={binX - 60}
-                      y2={rowY}
-                      stroke={isNet ? "#2563eb" : "#059669"}
-                      strokeWidth={2}
+                    <animateMotion
+                      dur="2.2s"
+                      begin={`${octIdx * 0.35}s`}
+                      repeatCount="indefinite"
+                      path={dropPath}
                     />
-                    <g transform={`translate(${binX}, ${rowY})`}>
-                      <rect
-                        x={-58}
-                        y={-13.5}
-                        width={116}
-                        height={27}
-                        rx={13.5}
-                        fill={isNet ? "#eff6ff" : "#ecfdf5"}
-                        stroke={isNet ? "#2563eb" : "#059669"}
-                        strokeWidth={1.8}
-                      />
-                      <text
-                        x={0}
-                        y={4}
-                        textAnchor="middle"
-                        fill="#1e1b18"
-                        fontSize={10.8}
-                        fontWeight={800}
-                        letterSpacing="0.07em"
-                        fontFamily="'DM Mono', monospace"
-                      >
-                        {to8BitBinary(octVal)}
-                      </text>
-                    </g>
                   </g>
-                );
-              })}
 
-              {/* 4 Isometric 3D Octet Cuboids (First 3 = Constant Network 192.168.1, 4th = Clickable Host) */}
-              {S3_CUBOIDS.map((cuboid, idx) => {
-                const isNet = idx < 3;
-                const val = s3Octets[idx];
-                return (
-                  <g
-                    key={`s3-cub-${idx}`}
-                    className="animate-cuboid-drop"
-                    style={{ animationDelay: `${idx * 100}ms` }}
-                  >
-                    <Press
-                      label={
-                        isNet
-                          ? `Constant Network Octet ${idx + 1}: ${val}`
-                          : `Click to cycle Host Octet (.1, .2, .3, .5, .10)`
-                      }
-                      onPress={() => {
-                        setSampleHostOctetIdx(
-                          (i) => (i + 1) % SAMPLE_HOST_OCTETS.length,
-                        );
-                        playSound("toggle");
-                      }}
-                      data-hot={!isNet}
-                      className={isNet ? "octet-cuboid-0" : "octet-cuboid-1"}
-                    >
-                      <g>
-                        <Box
-                          x={cuboid.x}
-                          y={cuboid.y}
-                          z={isNet ? 0 : 5}
-                          w={cuboid.w}
-                          d={cuboid.d}
-                          h={cuboid.h}
-                          r={9}
-                          top={
-                            <>
-                              <rect
-                                className="ik-detail"
-                                x={4.5}
-                                y={4.5}
-                                width={cuboid.w - 9}
-                                height={cuboid.d - 9}
-                                rx={6}
-                                opacity={0.55}
-                              />
-                              <text
-                                x={cuboid.w / 2}
-                                y={cuboid.d / 2 + 5.5}
-                                textAnchor="middle"
-                                fill="#111827"
-                                fontSize={17}
-                                fontWeight={800}
-                                fontFamily="'Space Grotesk', sans-serif"
-                              >
-                                {val}
-                              </text>
-                            </>
-                          }
-                        />
-                      </g>
-                    </Press>
-                  </g>
-                );
-              })}
-
-              {/* Bottom Portion Labels under the Cuboids */}
-              <g transform="translate(82, 290)">
-                <rect
-                  x={-185}
-                  y={-16}
-                  width={370}
-                  height={34}
-                  rx={10}
-                  fill="#dbeafe"
-                  stroke="#1d4ed8"
-                  strokeWidth={1.8}
-                />
-                <text
-                  x={0}
-                  y={4.5}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={10.2}
-                  fontWeight={800}
-                  fontFamily="'DM Mono', monospace"
-                >
-                  NETWORK PORTION = 24 Bits (Constant: 192.168.1)
-                </text>
-              </g>
-
-              <g
-                transform="translate(260, 346)"
-                style={{ cursor: "pointer" }}
-                onClick={() => {
-                  setSampleHostOctetIdx(
-                    (i) => (i + 1) % SAMPLE_HOST_OCTETS.length,
-                  );
-                  playSound("toggle");
-                }}
-              >
-                <rect
-                  x={-175}
-                  y={-16}
-                  width={350}
-                  height={34}
-                  rx={10}
-                  fill="#d1fae5"
-                  stroke="#059669"
-                  strokeWidth={1.8}
-                />
-                <text
-                  x={0}
-                  y={4.5}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={10}
-                  fontWeight={800}
-                  fontFamily="'DM Mono', monospace"
-                >
-                  {`HOST = 8 Bits (32−24) · ${curHostSample.role} [Click to cycle]`}
-                </text>
-              </g>
-
-              {/* Right Summary Card: /24 Prefix Math */}
-              <g transform="translate(825, 65)" className="animate-card-slide">
-                <rect
-                  x={3}
-                  y={4}
-                  width={235}
-                  height={138}
-                  rx={8}
-                  fill="#1e1b18"
-                  opacity={0.14}
-                />
-                <rect
-                  x={0}
-                  y={0}
-                  width={235}
-                  height={138}
-                  rx={8}
-                  fill="#f6ebd1"
-                  stroke="#1e1b18"
-                  strokeWidth={1.7}
-                />
-                <rect
-                  x={12}
-                  y={10}
-                  width={211}
-                  height={22}
-                  rx={4.5}
-                  fill="#e7bfd7"
-                  stroke="#c59ab4"
-                  strokeWidth={1}
-                />
-                <text
-                  x={117.5}
-                  y={25}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={10.5}
-                  fontWeight={800}
-                  fontFamily="'Space Grotesk', sans-serif"
-                >
-                  CIDR /24 BREAKDOWN
-                </text>
-                <text
-                  x={117.5}
-                  y={54}
-                  textAnchor="middle"
-                  fill="#2563eb"
-                  fontSize={11}
-                  fontWeight={800}
-                  fontFamily="'DM Mono', monospace"
-                >
-                  Network = 24 bits
-                </text>
-                <text
-                  x={117.5}
-                  y={78}
-                  textAnchor="middle"
-                  fill="#059669"
-                  fontSize={11}
-                  fontWeight={800}
-                  fontFamily="'DM Mono', monospace"
-                >
-                  Host = 32 − 24 = 8 bits
-                </text>
-                <text
-                  x={117.5}
-                  y={104}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={11}
-                  fontWeight={800}
-                  fontFamily="'DM Mono', monospace"
-                >
-                  Total = 32 bits (IPv4)
-                </text>
-                <text
-                  x={117.5}
-                  y={124}
-                  textAnchor="middle"
-                  fill="#6e675b"
-                  fontSize={8.5}
-                  fontWeight={700}
-                  fontFamily="'Space Grotesk', sans-serif"
-                >
-                  Prefix range: /0 to /32
-                </text>
-              </g>
-            </g>
-          )}
-
-          {/* =================================================================
-              STEP 5 (stage === 4): HOST CALCULATION FORMULA (2^h - 2) /24 vs /16
-             ================================================================= */}
-          {stage === 4 && (
-            <g key="stage-4-host-math">
-              {/* Interactive Toggle Pills: Compare 192.168.1.0/24 vs 192.168.1.0/16 */}
-              <g transform="translate(200, -115)">
-                {(["24", "16"] as const).map((mode, idx) => {
-                  const active = calcMode === mode;
-                  const xOff = idx === 0 ? -150 : 150;
-                  return (
-                    <g
-                      key={mode}
-                      transform={`translate(${xOff}, 0)`}
-                      style={{ cursor: "pointer" }}
-                      onClick={() => {
-                        setCalcMode(mode);
-                        playSound("toggle");
-                      }}
-                    >
+                  {isSplit && (
+                    <g transform={`translate(${panelCx}, 178)`}>
                       <rect
-                        x={-135}
-                        y={-17}
-                        width={270}
-                        height={34}
-                        rx={17}
-                        fill={active ? "#f8e8bf" : "#f6ebd1"}
-                        stroke="#1e1b18"
-                        strokeWidth={active ? 2.4 : 1.5}
-                      />
-                      <text
-                        x={0}
-                        y={4.5}
-                        textAnchor="middle"
-                        fill="#1e1b18"
-                        fontSize={11.5}
-                        fontWeight={800}
-                        fontFamily="'DM Mono', monospace"
-                      >
-                        {mode === "24"
-                          ? "● Example A: 192.168.1.0 / 24"
-                          : "● Example B: 192.168.1.0 / 16"}
-                      </text>
-                    </g>
-                  );
-                })}
-              </g>
-
-              {/* 5 Isometric 3D Address Range Cuboids showing Reserved .0, Usable Range, and Reserved .255 */}
-              {[
-                {
-                  label: calcMode === "24" ? ".0" : ".0.0",
-                  tag: "Network ID",
-                  sub: "Reserved #1",
-                  cls: "octet-cuboid-2",
-                  hot: false,
-                },
-                {
-                  label: calcMode === "24" ? ".1" : ".0.1",
-                  tag: "First Usable",
-                  sub: "Router / Host",
-                  cls: "octet-cuboid-1",
-                  hot: true,
-                },
-                {
-                  label: calcMode === "24" ? ".2–.253" : "65,534",
-                  tag: "Usable Pool",
-                  sub: calcMode === "24" ? "254 Hosts" : "Usable Hosts",
-                  cls: "octet-cuboid-0",
-                  hot: true,
-                },
-                {
-                  label: calcMode === "24" ? ".254" : ".255.254",
-                  tag: "Last Usable",
-                  sub: "Valid Host",
-                  cls: "octet-cuboid-1",
-                  hot: true,
-                },
-                {
-                  label: calcMode === "24" ? ".255" : ".255.255",
-                  tag: "Broadcast",
-                  sub: "Reserved #2",
-                  cls: "octet-cuboid-3",
-                  hot: false,
-                },
-              ].map((slot, idx) => {
-                const cx = -30 + idx * 82;
-                const cy = 155 - idx * 14;
-                const [tx, ty] = project(cx + 32, cy + 32, 18);
-                return (
-                  <g key={slot.tag} className="animate-cuboid-drop">
-                    <Press
-                      label={`${slot.tag}: ${slot.label}`}
-                      onPress={() => playSound("tick")}
-                      data-hot={slot.hot}
-                      className={slot.cls}
-                    >
-                      <g>
-                        <Box
-                          x={cx}
-                          y={cy}
-                          z={slot.hot ? 4 : 0}
-                          w={66}
-                          d={66}
-                          h={16}
-                          r={9}
-                          top={
-                            <text
-                              x={33}
-                              y={38}
-                              textAnchor="middle"
-                              fill="#111827"
-                              fontSize={10.5}
-                              fontWeight={800}
-                              fontFamily="'DM Mono', monospace"
-                            >
-                              {slot.label}
-                            </text>
-                          }
-                        />
-                      </g>
-                    </Press>
-                    <g transform={`translate(${tx}, ${ty - 34})`}>
-                      <rect
-                        x={-48}
-                        y={-18}
-                        width={96}
-                        height={28}
-                        rx={8}
-                        fill={slot.hot ? "#d1fae5" : "#fee2e2"}
-                        stroke={slot.hot ? "#059669" : "#dc2626"}
-                        strokeWidth={1.5}
-                      />
-                      <text
-                        x={0}
-                        y={-5}
-                        textAnchor="middle"
-                        fill="#1e1b18"
-                        fontSize={8.2}
-                        fontWeight={800}
-                        fontFamily="'Space Grotesk', sans-serif"
-                      >
-                        {slot.tag}
-                      </text>
-                      <text
-                        x={0}
-                        y={5.5}
-                        textAnchor="middle"
-                        fill="#4a433b"
-                        fontSize={7.2}
-                        fontWeight={700}
-                        fontFamily="'DM Mono', monospace"
-                      >
-                        {slot.sub}
-                      </text>
-                    </g>
-                  </g>
-                );
-              })}
-
-              {/* Two Side-by-Side Signature Formula Cards Below */}
-              <g transform="translate(-365, 225)" className="animate-card-slide">
-                <rect
-                  x={3}
-                  y={4}
-                  width={545}
-                  height={132}
-                  rx={8}
-                  fill="#1e1b18"
-                  opacity={0.14}
-                />
-                <rect
-                  x={0}
-                  y={0}
-                  width={545}
-                  height={132}
-                  rx={8}
-                  fill="#f6ebd1"
-                  stroke="#1e1b18"
-                  strokeWidth={1.7}
-                />
-                <rect
-                  x={14}
-                  y={10}
-                  width={517}
-                  height={23}
-                  rx={4.5}
-                  fill="#e7bfd7"
-                  stroke="#c59ab4"
-                  strokeWidth={1}
-                />
-                <text
-                  x={272.5}
-                  y={25.5}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={10.8}
-                  fontWeight={800}
-                  fontFamily="'Space Grotesk', sans-serif"
-                >
-                  {calcMode === "24"
-                    ? "STEP-BY-STEP FORMULA FOR /24 (254 USABLE HOSTS)"
-                    : "STEP-BY-STEP FORMULA FOR /16 (65,534 USABLE HOSTS)"}
-                </text>
-                <text
-                  x={272.5}
-                  y={55}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={11.5}
-                  fontWeight={800}
-                  fontFamily="'DM Mono', monospace"
-                >
-                  {calcMode === "24"
-                    ? "1) Host bits = 32 − 24 = 8 bits   |   2) Total = 2^8 = 256"
-                    : "1) Host bits = 32 − 16 = 16 bits  |   2) Total = 2^16 = 65,536"}
-                </text>
-                <text
-                  x={272.5}
-                  y={84}
-                  textAnchor="middle"
-                  fill="#059669"
-                  fontSize={12.5}
-                  fontWeight={800}
-                  fontFamily="'DM Mono', monospace"
-                >
-                  {calcMode === "24"
-                    ? "3) Usable Host Addresses = 2^8 − 2 = 256 − 2 = 254"
-                    : "3) Usable Host Addresses = 2^16 − 2 = 65,536 − 2 = 65,534"}
-                </text>
-                <text
-                  x={272.5}
-                  y={112}
-                  textAnchor="middle"
-                  fill="#b91c1c"
-                  fontSize={9.6}
-                  fontWeight={700}
-                  fontFamily="'Space Grotesk', sans-serif"
-                >
-                  Why − 2? Subtract Network Address (1st) and Broadcast Address (last)!
-                </text>
-              </g>
-
-              <g transform="translate(210, 225)" className="animate-card-slide">
-                <rect
-                  x={3}
-                  y={4}
-                  width={560}
-                  height={132}
-                  rx={8}
-                  fill="#1e1b18"
-                  opacity={0.14}
-                />
-                <rect
-                  x={0}
-                  y={0}
-                  width={560}
-                  height={132}
-                  rx={8}
-                  fill="#f6ebd1"
-                  stroke="#1e1b18"
-                  strokeWidth={1.7}
-                />
-                <rect
-                  x={14}
-                  y={10}
-                  width={532}
-                  height={23}
-                  rx={4.5}
-                  fill="#dbeafe"
-                  stroke="#93c5fd"
-                  strokeWidth={1}
-                />
-                <text
-                  x={280}
-                  y={25.5}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={10.8}
-                  fontWeight={800}
-                  fontFamily="'Space Grotesk', sans-serif"
-                >
-                  KEY RULE: SMALLER PREFIX = LARGER NETWORK!
-                </text>
-                <text
-                  x={280}
-                  y={58}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={11}
-                  fontWeight={800}
-                  fontFamily="'DM Mono', monospace"
-                >
-                  /16 → 16 Net bits · 16 Host bits → 65,534 Usable Hosts
-                </text>
-                <text
-                  x={280}
-                  y={86}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={11}
-                  fontWeight={800}
-                  fontFamily="'DM Mono', monospace"
-                >
-                  /24 → 24 Net bits ·  8 Host bits →    254 Usable Hosts
-                </text>
-                <text
-                  x={280}
-                  y={113}
-                  textAnchor="middle"
-                  fill="#4a433b"
-                  fontSize={9.6}
-                  fontWeight={700}
-                  fontFamily="'Space Grotesk', sans-serif"
-                >
-                  Usable /24 range: 192.168.1.1 to 192.168.1.254 (.0 & .255 reserved)
-                </text>
-              </g>
-            </g>
-          )}
-
-          {/* =================================================================
-              STEP 6 (stage === 5): COMMON CIDR PREFIXES (/8–/30) & /0 DEFAULT ROUTE
-             ================================================================= */}
-          {stage === 5 && (
-            <g key="stage-5-common-prefixes">
-              {/* Interactive 10-Button Prefix Bar (/0, /8, /16, /24 .. /30) */}
-              <g transform="translate(200, -125)">
-                {CIDR_PREFIX_TABLE.map((entry, idx) => {
-                  const xOff = (idx - 4.5) * 114;
-                  const active = selectedPrefixIdx === idx;
-                  return (
-                    <g
-                      key={entry.cidr}
-                      transform={`translate(${xOff}, 0)`}
-                      style={{ cursor: "pointer" }}
-                      onClick={() => {
-                        setSelectedPrefixIdx(idx);
-                        playSound("toggle");
-                      }}
-                    >
-                      <rect
-                        x={-51}
-                        y={-16}
-                        width={102}
-                        height={32}
-                        rx={12}
-                        fill={
-                          active
-                            ? entry.prefix === 0
-                              ? "#fef3c7"
-                              : "#dbeafe"
-                            : "#f6ebd1"
-                        }
-                        stroke={active ? "#1d4ed8" : "#1e1b18"}
-                        strokeWidth={active ? 2.4 : 1.5}
-                      />
-                      <text
-                        x={0}
-                        y={4.5}
-                        textAnchor="middle"
-                        fill="#1e1b18"
-                        fontSize={11.5}
-                        fontWeight={800}
-                        fontFamily="'DM Mono', monospace"
-                      >
-                        {entry.cidr}
-                      </text>
-                    </g>
-                  );
-                })}
-              </g>
-
-              {/* 32-Bit Visual Bit Strip (Blue = Network Prefix `1`s, Mint = Host `0`s) */}
-              <g transform="translate(-380, -58)">
-                <rect
-                  x={-12}
-                  y={-22}
-                  width={1160}
-                  height={56}
-                  rx={10}
-                  fill="#f6ebd1"
-                  stroke="#1e1b18"
-                  strokeWidth={1.6}
-                />
-                {Array.from({ length: 32 }, (_, bitIdx) => {
-                  const isNetBit = bitIdx < activePrefix.netBits;
-                  const octGap = Math.floor(bitIdx / 8) * 18;
-                  const bx = 6 + bitIdx * 33.5 + octGap;
-                  return (
-                    <g key={bitIdx} transform={`translate(${bx}, -11)`}>
-                      <rect
-                        x={0}
-                        y={0}
-                        width={29}
-                        height={34}
-                        rx={5}
-                        fill={isNetBit ? "#3b82f6" : "#bbf7d0"}
-                        stroke="#1e1b18"
+                        x={-56}
+                        y={-10}
+                        width={112}
+                        height={20}
+                        rx={6}
+                        fill="#fef3c7"
+                        stroke="#b45309"
                         strokeWidth={1.2}
                       />
                       <text
-                        x={14.5}
-                        y={21.5}
+                        x={0}
+                        y={3.5}
                         textAnchor="middle"
-                        fill={isNetBit ? "#ffffff" : "#14532d"}
-                        fontSize={11.5}
+                        fill="#78350f"
+                        fontSize={8.8}
                         fontWeight={800}
                         fontFamily="'DM Mono', monospace"
                       >
-                        {isNetBit ? "1" : "0"}
+                        {maskInfo.octetSums[octIdx]}
                       </text>
                     </g>
-                  );
-                })}
+                  )}
+                </g>
+
+                {/* Aligned 3D Isometric Subnet Mask Octet Cuboid */}
+                <g
+                  className="animate-cuboid-drop"
+                  style={{ animationDelay: `${160 + octIdx * 80}ms` }}
+                >
+                  <Press
+                    label={`Subnet Mask Octet ${octIdx + 1}: ${maskVal} (${maskInfo.octetSums[octIdx]}) — click for /${octetPreset}`}
+                    onPress={() => handleSelectPrefix(octetPreset)}
+                    data-hot={isSplit}
+                    className={cuboidCls}
+                  >
+                    <g>
+                      <Box
+                        x={boxX}
+                        y={boxY}
+                        z={isSplit ? 7 : isFullNet ? 3 : 0}
+                        w={CUBOID_W}
+                        d={CUBOID_D}
+                        h={CUBOID_H}
+                        r={9}
+                        top={
+                          <>
+                            <rect
+                              className="ik-detail"
+                              x={4.5}
+                              y={4.5}
+                              width={CUBOID_W - 9}
+                              height={CUBOID_D - 9}
+                              rx={6}
+                              opacity={0.55}
+                            />
+                            <text
+                              x={CUBOID_W / 2}
+                              y={CUBOID_D / 2 + 5.5}
+                              textAnchor="middle"
+                              fill="#111827"
+                              fontSize={17}
+                              fontWeight={800}
+                              fontFamily="'Space Grotesk', sans-serif"
+                            >
+                              {maskVal}
+                            </text>
+                          </>
+                        }
+                      />
+                    </g>
+                  </Press>
+                </g>
               </g>
+            );
+          })}
 
-              {/* 4 Isometric Subnet Mask Octet Cuboids on Left */}
-              {S5_MASK_CUBOIDS.map((cub, idx) => {
-                const mVal = activePrefix.maskOctets[idx];
-                const cls =
-                  mVal === 255
-                    ? "octet-cuboid-0"
-                    : mVal === 0
-                      ? "octet-cuboid-1"
-                      : "octet-cuboid-3";
-                return (
-                  <g key={`s5-mc-${idx}`} className={cls}>
-                    <Box
-                      x={cub.x}
-                      y={cub.y}
-                      z={mVal > 0 ? 4 : 0}
-                      w={cub.w}
-                      d={cub.d}
-                      h={cub.h}
-                      r={8}
-                      top={
-                        <text
-                          x={cub.w / 2}
-                          y={cub.d / 2 + 5}
-                          textAnchor="middle"
-                          fill="#111827"
-                          fontSize={15}
-                          fontWeight={800}
-                          fontFamily="'Space Grotesk', sans-serif"
-                        >
-                          {mVal}
-                        </text>
-                      }
-                    />
-                  </g>
-                );
-              })}
+          {/* 2. Live Animated Vertical CIDR Boundary Marker (/<prefix>) */}
+          <g
+            transform={`translate(${boundaryX.toFixed(1)}, 0)`}
+            style={{ transition: "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)" }}
+            pointerEvents="none"
+          >
+            <line
+              x1={0}
+              y1={54}
+              x2={0}
+              y2={166}
+              stroke="#ef4444"
+              strokeWidth={2.6}
+              strokeDasharray="5 4"
+              strokeLinecap="round"
+            />
+            <rect
+              x={-22}
+              y={34}
+              width={44}
+              height={21}
+              rx={6}
+              fill="#fc7b77"
+              stroke="#1e1b18"
+              strokeWidth={1.3}
+            />
+            <text
+              x={0}
+              y={48}
+              textAnchor="middle"
+              fill="#111111"
+              fontSize={11.5}
+              fontWeight={800}
+              fontFamily="'DM Mono', monospace"
+            >
+              {`/${prefix}`}
+            </text>
+          </g>
 
-              {/* Detailed Prefix Inspector Card on Right */}
-              <g transform="translate(215, 45)" className="animate-card-slide">
-                <rect
-                  x={3}
-                  y={4}
-                  width={565}
-                  height={195}
-                  rx={10}
-                  fill="#1e1b18"
-                  opacity={0.14}
-                />
-                <rect
-                  x={0}
-                  y={0}
-                  width={565}
-                  height={195}
-                  rx={10}
-                  fill="#f6ebd1"
-                  stroke="#1e1b18"
-                  strokeWidth={1.8}
-                />
-                <rect
-                  x={14}
-                  y={12}
-                  width={537}
-                  height={26}
-                  rx={5}
-                  fill={activePrefix.prefix === 0 ? "#fde68a" : "#e7bfd7"}
-                  stroke="#1e1b18"
-                  strokeWidth={1}
-                />
-                <text
-                  x={282.5}
-                  y={29}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={11.5}
-                  fontWeight={800}
-                  fontFamily="'Space Grotesk', sans-serif"
-                >
-                  {activePrefix.prefix === 0
-                    ? "SPECIAL PREFIX: 0.0.0.0/0 — THE DEFAULT ROUTE"
-                    : `CIDR ${activePrefix.cidr} · SUBNET MASK ${activePrefix.mask}`}
-                </text>
+          {/* 3. Middle-Section Q1 + Answer Card (Outer translate wraps inner animate-card-slide!) */}
+          <g transform="translate(0, 300)">
+            <g
+              className="animate-card-slide"
+              style={{ animationDelay: "260ms" }}
+            >
+              {/* Tactile Dark Offset Shadow */}
+              <rect
+                x={3.5}
+                y={4.5}
+                width={942}
+                height={124}
+                rx={9}
+                fill="#1e1b18"
+                opacity={0.15}
+              />
+              {/* Warm-Cream Card Body */}
+              <rect
+                x={0}
+                y={0}
+                width={942}
+                height={124}
+                rx={9}
+                fill="#f6ebd1"
+                stroke="#1e1b18"
+                strokeWidth={1.7}
+              />
 
-                <text
-                  x={24}
-                  y={64}
-                  fill="#2563eb"
-                  fontSize={11.5}
-                  fontWeight={800}
-                  fontFamily="'DM Mono', monospace"
-                >
-                  {`Network Bits (1s): ${activePrefix.netBits} bits`}
-                </text>
-                <text
-                  x={310}
-                  y={64}
-                  fill="#059669"
-                  fontSize={11.5}
-                  fontWeight={800}
-                  fontFamily="'DM Mono', monospace"
-                >
-                  {`Host Bits (0s): ${activePrefix.hostBits} bits`}
-                </text>
+              {/* Lavender Question Banner */}
+              <rect
+                x={12}
+                y={10}
+                width={918}
+                height={26}
+                rx={5}
+                fill="#e2d8f3"
+                stroke="#1e1b18"
+                strokeWidth={1.1}
+              />
+              <text
+                x={24}
+                y={27}
+                fill="#1e1b18"
+                fontSize={13}
+                fontWeight={800}
+                fontFamily="'Space Grotesk', sans-serif"
+              >
+                Q1. Why do we need a Subnet Mask in networking?
+              </text>
 
-                <text
-                  x={24}
-                  y={96}
-                  fill="#1e1b18"
-                  fontSize={11.5}
-                  fontWeight={800}
-                  fontFamily="'DM Mono', monospace"
-                >
-                  {`Total IPv4 Addresses: ${activePrefix.totalStr}`}
-                </text>
-                <text
-                  x={24}
-                  y={126}
-                  fill="#059669"
-                  fontSize={12}
-                  fontWeight={800}
-                  fontFamily="'DM Mono', monospace"
-                >
-                  {`Usable Host Addresses: ${activePrefix.usableStr}`}
-                </text>
-
-                <rect
-                  x={16}
-                  y={144}
-                  width={533}
-                  height={36}
-                  rx={6}
-                  fill="#ffffff"
-                  stroke="#dcd3c2"
-                  strokeWidth={1.2}
-                />
-                <text
-                  x={282.5}
-                  y={166}
-                  textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={10}
-                  fontWeight={700}
-                  fontFamily="'Space Grotesk', sans-serif"
-                >
-                  {activePrefix.note}
-                </text>
-              </g>
+              {/* Verbatim Answer Text with Key Networking Terms Highlighted */}
+              <text
+                x={18}
+                y={55}
+                fill="#1e1b18"
+                fontSize={11.4}
+                fontWeight={600}
+                fontFamily="'Space Grotesk', sans-serif"
+              >
+                <tspan fontWeight={800}>Answer:</tspan>
+                {" A Subnet Mask helps a computer identify the network portion and host portion of an IP address. It determines whether"}
+              </text>
+              <text
+                x={18}
+                y={73}
+                fill="#1e1b18"
+                fontSize={11.4}
+                fontWeight={600}
+                fontFamily="'Space Grotesk', sans-serif"
+              >
+                {"the destination device belongs to the "}
+                <tspan fontWeight={800} fill="#047857">same network</tspan>
+                {" or a "}
+                <tspan fontWeight={800} fill="#b91c1c">different network</tspan>
+                {". If the destination is in the same network, "}
+                <tspan fontWeight={800} fill="#1d4ed8">ARP</tspan>
+              </text>
+              <text
+                x={18}
+                y={91}
+                fill="#1e1b18"
+                fontSize={11.4}
+                fontWeight={600}
+                fontFamily="'Space Grotesk', sans-serif"
+              >
+                <tspan fontWeight={800} fill="#1d4ed8">(Address Resolution Protocol)</tspan>
+                {" is used to find the destination device's "}
+                <tspan fontWeight={800} fill="#047857">MAC (Media Access Control)</tspan>
+                {" address so that data can be"}
+              </text>
+              <text
+                x={18}
+                y={109}
+                fill="#1e1b18"
+                fontSize={11.4}
+                fontWeight={600}
+                fontFamily="'Space Grotesk', sans-serif"
+              >
+                {"delivered locally. If the destination is in a different network, the computer sends the data to the "}
+                <tspan fontWeight={800} fill="#b91c1c">Default Gateway (Router)</tspan>
+                {"."}
+              </text>
+            </g>
+          </g>
             </g>
           )}
 
           {/* =================================================================
-              STEP 7 (stage === 6): CLOUD VPC SUBNETTING (10.0.0.0/16 -> 3 × /24)
+              STAGE 1 (STEP 2): 1. SAME NET · 2. DIFF LAN · 3. INTERNET
+              Uses authentic Lesson 2 3D Star LAN + Shared Router + WAN hardware!
              ================================================================= */}
-          {stage === 6 && (
-            <g key="stage-6-cloud-vpc">
-              {/* Outer Cloud VPC 10.0.0.0/16 Isometric Boundary */}
-              <ellipse
-                cx={115}
-                cy={125}
-                rx={555}
-                ry={225}
-                fill="rgba(59, 130, 246, 0.05)"
-                stroke="#2563eb"
-                strokeWidth={2.4}
-                strokeDasharray="12 7"
-              />
-              <g transform="translate(115, -132)">
+          {stage === 1 && (() => {
+            const renderNetworkZone = (
+              x: number,
+              y: number,
+              w: number,
+              h: number,
+              title: string,
+              subtitle: string,
+              color: string,
+              fillTint: string,
+              key: string,
+              delayMs = 0,
+            ) => (
+              <g
+                key={key}
+                pointerEvents="none"
+                className="route-zone-enter"
+                style={{ animationDelay: `${delayMs}ms` }}
+              >
                 <rect
-                  x={-235}
-                  y={-16}
-                  width={470}
-                  height={34}
-                  rx={17}
-                  fill="#dbeafe"
-                  stroke="#1e1b18"
-                  strokeWidth={1.9}
+                  x={x}
+                  y={y}
+                  width={w}
+                  height={h}
+                  rx={26}
+                  fill={fillTint}
+                  stroke={color}
+                  strokeWidth={2.2}
+                  strokeDasharray="8 6"
+                  strokeOpacity={0.85}
                 />
                 <text
-                  x={0}
-                  y={5}
+                  x={x + w / 2}
+                  y={y - 14}
                   textAnchor="middle"
-                  fill="#1e1b18"
-                  fontSize={11.5}
+                  fill={color}
+                  fontSize={22}
                   fontWeight={800}
-                  fontFamily="'DM Mono', monospace"
+                  fontFamily="'Space Grotesk', sans-serif"
                 >
-                  CLOUD VPC: 10.0.0.0/16 (65,536 Total IPv4 Addresses)
+                  {title}
+                  <tspan
+                    dx={10}
+                    fill="#64748b"
+                    fontSize={14.5}
+                    fontWeight={700}
+                    fontFamily="'DM Mono', monospace"
+                  >
+                    {subtitle}
+                  </tspan>
                 </text>
               </g>
+            );
 
-              {/* Tier-to-Tier Cables + Flowing Cloud Request Packet */}
-              <line
-                x1={s6PubC[0]}
-                y1={s6PubC[1]}
-                x2={s6AppL[0]}
-                y2={s6AppL[1]}
-                stroke="var(--ink, #1e1b18)"
-                strokeWidth={2.8}
-              />
-              <line
-                x1={s6AppR[0]}
-                y1={s6AppR[1]}
-                x2={s6DbL[0]}
-                y2={s6DbL[1]}
-                stroke="var(--ink, #1e1b18)"
-                strokeWidth={2.8}
-              />
-              <circle
-                cx={vpcDotX}
-                cy={vpcDotY}
-                r={11}
-                fill="rgba(37, 99, 235, 0.3)"
-              />
-              <circle
-                cx={vpcDotX}
-                cy={vpcDotY}
-                r={5.8}
-                fill="#2563eb"
-                stroke="#ffffff"
-                strokeWidth={1.7}
-              />
+            const renderLandingRing = (
+              sx: number,
+              sy: number,
+              delayMs: number,
+              isHeavy: boolean,
+              color: string,
+              key: string,
+            ) => (
+              <g
+                key={key}
+                transform={`translate(${sx}, ${sy + 14})`}
+                pointerEvents="none"
+              >
+                <ellipse
+                  cx={0}
+                  cy={0}
+                  rx={isHeavy ? 112 : 96}
+                  ry={isHeavy ? 54 : 46}
+                  fill="none"
+                  stroke={color}
+                  strokeWidth={isHeavy ? 3 : 2.2}
+                  className={isHeavy ? "route-switch-ring" : "route-land-ring"}
+                  style={{ animationDelay: `${delayMs}ms` }}
+                />
+              </g>
+            );
 
-              {/* Subnet 1: Public Subnet 10.0.1.0/24 */}
-              <IsoRouterStation
-                ox={s6PubPos[0]}
-                oy={s6PubPos[1]}
-                title="Public Subnet"
-                ipLabel="10.0.1.0/24"
-                lcdTop="PUBLIC TIER"
-                lcdBot="10.0.1.0/24"
-                highlighted={selectedVpcTier === 0}
-                onPress={() => {
-                  setSelectedVpcTier(0);
-                  playSound("toggle");
-                }}
-                clipId={`${clip}-s6pub`}
-              />
-
-              {/* Subnet 2: Application Subnet 10.0.2.0/24 */}
-              <IsoLaptopStation
-                ox={s6AppPos[0]}
-                oy={s6AppPos[1]}
-                title="App Subnet"
-                ipLabel="10.0.2.0/24"
-                screenBadge="APP 10.0.2.10"
-                highlighted={selectedVpcTier === 1}
-                onPress={() => {
-                  setSelectedVpcTier(1);
-                  playSound("toggle");
-                }}
-                clipId={`${clip}-s6app`}
-              />
-
-              {/* Subnet 3: Database Subnet 10.0.3.0/24 */}
-              <IsoServerRackStation
-                ox={s6DbPos[0]}
-                oy={s6DbPos[1]}
-                title="DB Subnet"
-                ipLabel="10.0.3.0/24"
-                badgeText="DB"
-                lcdTop="PRIVATE DB"
-                lcdBot="10.0.3.20"
-                highlighted={selectedVpcTier === 2}
-                onPress={() => {
-                  setSelectedVpcTier(2);
-                  playSound("toggle");
-                }}
-              />
-
-              {/* Bottom 3-Tier Cloud Summary Strip */}
-              <g transform="translate(-310, 275)" className="animate-card-slide">
-                {[
-                  {
-                    tier: "1. Public Subnet",
-                    cidr: "10.0.1.0/24",
-                    desc: "Internet-facing Load Balancers",
-                    bg: "#dbeafe",
-                  },
-                  {
-                    tier: "2. Application Subnet",
-                    cidr: "10.0.2.0/24",
-                    desc: "Private Backend App Servers",
-                    bg: "#d1fae5",
-                  },
-                  {
-                    tier: "3. Database Subnet",
-                    cidr: "10.0.3.0/24",
-                    desc: "Isolated Database Cluster",
-                    bg: "#fae5b2",
-                  },
-                ].map((item, idx) => (
+            const renderRadialCable = (
+              x0: number,
+              y0: number,
+              x1: number,
+              y1: number,
+              insetStart: number,
+              insetEnd: number,
+              bidir: boolean,
+              key: string,
+              connectDelayMs = 0,
+            ) => {
+              const dx = x1 - x0;
+              const dy = y1 - y0;
+              const len = Math.hypot(dx, dy) || 1;
+              const ux = dx / len;
+              const uy = dy / len;
+              const sx = x0 + ux * insetStart;
+              const sy = y0 + uy * insetStart;
+              const ex = x1 - ux * insetEnd;
+              const ey = y1 - uy * insetEnd;
+              const deg = (Math.atan2(uy, ux) * 180) / Math.PI;
+              const isSegActive = Boolean(
+                traceVisible &&
+                  activeTrace &&
+                  activeTrace.isSegmentActive(x0, y0, x1, y1),
+              );
+              const segAccent = activeTrace?.accent ?? "#3b82f6";
+              return (
+                <g key={key}>
                   <g
-                    key={item.cidr}
-                    transform={`translate(${idx * 295}, 0)`}
-                    style={{ cursor: "pointer" }}
-                    onClick={() => {
-                      setSelectedVpcTier(idx as 0 | 1 | 2);
-                      playSound("toggle");
-                    }}
+                    className="route-cable-settle"
+                    style={{ animationDelay: `${connectDelayMs + 160}ms` }}
                   >
+                    <line
+                      x1={sx}
+                      y1={sy}
+                      x2={ex}
+                      y2={ey}
+                      stroke={isSegActive ? "var(--ink, #1e1b18)" : "#64748b"}
+                      strokeOpacity={isSegActive ? 0.92 : 0.56}
+                      strokeWidth={isSegActive ? 3.6 : 2.3}
+                      strokeDasharray={isSegActive ? undefined : "2 7"}
+                      strokeLinecap="round"
+                    />
+                    {isSegActive ? (
+                      <>
+                        <circle cx={sx} cy={sy} r={7.2} fill={segAccent} fillOpacity={0.28} />
+                        <circle
+                          cx={sx}
+                          cy={sy}
+                          r={4.2}
+                          fill={segAccent}
+                          stroke="#ffffff"
+                          strokeWidth={1.3}
+                        />
+                        <circle cx={ex} cy={ey} r={7.2} fill={segAccent} fillOpacity={0.28} />
+                        <circle
+                          cx={ex}
+                          cy={ey}
+                          r={4.2}
+                          fill={segAccent}
+                          stroke="#ffffff"
+                          strokeWidth={1.3}
+                        />
+                      </>
+                    ) : (
+                      <>
+                        <circle cx={sx} cy={sy} r={2.8} fill="#94a3b8" opacity={0.7} />
+                        <circle cx={ex} cy={ey} r={2.8} fill="#94a3b8" opacity={0.7} />
+                      </>
+                    )}
+                    {bidir && (
+                      <>
+                        <g
+                          transform={`translate(${ex}, ${ey}) rotate(${deg})`}
+                          opacity={isSegActive ? 1 : 0.48}
+                        >
+                          <path
+                            d="M 0 0 L -11 -5.6 L -8.2 0 L -11 5.6 Z"
+                            fill={isSegActive ? "var(--ink, #1e1b18)" : "#64748b"}
+                          />
+                        </g>
+                        <g
+                          transform={`translate(${sx}, ${sy}) rotate(${deg + 180})`}
+                          opacity={isSegActive ? 1 : 0.48}
+                        >
+                          <path
+                            d="M 0 0 L -11 -5.6 L -8.2 0 L -11 5.6 Z"
+                            fill={isSegActive ? "var(--ink, #1e1b18)" : "#64748b"}
+                          />
+                        </g>
+                      </>
+                    )}
+                  </g>
+                  <line
+                    x1={sx}
+                    y1={sy}
+                    x2={ex}
+                    y2={ey}
+                    pathLength={1000}
+                    fill="none"
+                    stroke="#3b82f6"
+                    strokeWidth={4}
+                    strokeLinecap="round"
+                    className="route-cable-shoot"
+                    style={{ animationDelay: `${connectDelayMs}ms` }}
+                    pointerEvents="none"
+                  />
+                </g>
+              );
+            };
+
+            return (
+              <g key={`stage-1-view-${routeScenario}-${sceneSeq}`}>
+                {/* ---------------------------------------------------------------
+                    LAYER 0: NETWORK BOUNDARY ZONES (UNDER CABLES & HARDWARE)
+                   --------------------------------------------------------------- */}
+                {routeScenario === 0 && (
+                  <>
+                    {renderNetworkZone(
+                      -585,
+                      -295,
+                      1170,
+                      845,
+                      "Network : 1",
+                      "192.168.142.0/24",
+                      "#3b82f6",
+                      "rgba(59, 130, 246, 0.03)",
+                      "zone-s0-net1",
+                      0,
+                    )}
+                  </>
+                )}
+
+                {routeScenario === 1 && (
+                  <>
+                    {renderNetworkZone(
+                      -1090,
+                      -325,
+                      1068,
+                      930,
+                      "Network : 1",
+                      "192.168.142.0/24",
+                      "#3b82f6",
+                      "rgba(59, 130, 246, 0.03)",
+                      "zone-s1-net1",
+                      0,
+                    )}
+                    {renderNetworkZone(
+                      22,
+                      -325,
+                      1068,
+                      930,
+                      "Network : 2",
+                      "10.1.0.0/24",
+                      "#3b82f6",
+                      "rgba(59, 130, 246, 0.03)",
+                      "zone-s1-net2",
+                      100,
+                    )}
+                  </>
+                )}
+
+                {routeScenario === 2 && (
+                  <>
+                    {renderNetworkZone(
+                      -1090,
+                      -325,
+                      1068,
+                      930,
+                      "Network : 1",
+                      "192.168.142.0/24",
+                      "#3b82f6",
+                      "rgba(59, 130, 246, 0.03)",
+                      "zone-s2-net1",
+                      0,
+                    )}
+                    {renderNetworkZone(
+                      245,
+                      -35,
+                      670,
+                      310,
+                      "ISP Transit",
+                      "Public Internet Hops",
+                      "#d97706",
+                      "rgba(217, 119, 6, 0.035)",
+                      "zone-s2-isp",
+                      140,
+                    )}
+                    {renderNetworkZone(
+                      945,
+                      -35,
+                      310,
+                      580,
+                      "AWS Cloud",
+                      "3.4.5.0/24",
+                      "#7c3aed",
+                      "rgba(124, 58, 237, 0.035)",
+                      "zone-s2-aws",
+                      260,
+                    )}
+                  </>
+                )}
+
+                {/* ---------------------------------------------------------------
+                    LAYER 1: LANDING IMPACT RINGS & SHOOTING RADIAL CABLES
+                   --------------------------------------------------------------- */}
+                {routeScenario === 0 && (
+                  <>
+                    {S0_NODES.map((n, idx) =>
+                      renderLandingRing(
+                        n.sx,
+                        n.sy,
+                        70 + idx * 85 + 320,
+                        false,
+                        "#94a3b8",
+                        `s0-ring-${n.id}`,
+                      ),
+                    )}
+                    {renderLandingRing(
+                      scenarioCfg.switch1[0],
+                      scenarioCfg.switch1[1],
+                      1100,
+                      true,
+                      "#3b82f6",
+                      "s0-ring-sw1",
+                    )}
+                    {S0_NODES.map((n, idx) =>
+                      renderRadialCable(
+                        scenarioCfg.switch1[0],
+                        scenarioCfg.switch1[1],
+                        n.sx,
+                        n.sy,
+                        72,
+                        82,
+                        false,
+                        `s0-wire-${n.id}`,
+                        1060 + idx * 45,
+                      ),
+                    )}
+                  </>
+                )}
+
+                {routeScenario === 1 && (
+                  <>
+                    {S1_NODES.map((n, idx) => {
+                      const pair = idx % 5;
+                      const fallDelay = (idx < 5 ? 70 : 110) + pair * 75;
+                      return renderLandingRing(
+                        n.sx,
+                        n.sy,
+                        fallDelay + 320,
+                        false,
+                        "#94a3b8",
+                        `s1-ring-${n.id}`,
+                      );
+                    })}
+                    {renderLandingRing(
+                      scenarioCfg.switch1[0],
+                      scenarioCfg.switch1[1],
+                      960,
+                      true,
+                      "#3b82f6",
+                      "s1-ring-sw1",
+                    )}
+                    {renderLandingRing(
+                      scenarioCfg.switch2![0],
+                      scenarioCfg.switch2![1],
+                      1040,
+                      true,
+                      "#3b82f6",
+                      "s1-ring-sw2",
+                    )}
+                    {renderLandingRing(
+                      scenarioCfg.router![0],
+                      scenarioCfg.router![1],
+                      1200,
+                      true,
+                      "#2563eb",
+                      "s1-ring-rtr",
+                    )}
+                    {/* Left LAN Radial Cables */}
+                    {S1_NODES.slice(0, 5).map((n, idx) =>
+                      renderRadialCable(
+                        scenarioCfg.switch1[0],
+                        scenarioCfg.switch1[1],
+                        n.sx,
+                        n.sy,
+                        72,
+                        84,
+                        true,
+                        `s1-lwire-${n.id}`,
+                        980 + idx * 40,
+                      ),
+                    )}
+                    {/* Right LAN Radial Cables */}
+                    {S1_NODES.slice(5).map((n, idx) =>
+                      renderRadialCable(
+                        scenarioCfg.switch2![0],
+                        scenarioCfg.switch2![1],
+                        n.sx,
+                        n.sy,
+                        72,
+                        84,
+                        true,
+                        `s1-rwire-${n.id}`,
+                        1020 + idx * 40,
+                      ),
+                    )}
+                    {/* Switch 1 <-> Shared Router <-> Switch 2 */}
+                    {renderRadialCable(
+                      scenarioCfg.switch1[0],
+                      scenarioCfg.switch1[1],
+                      scenarioCfg.router![0],
+                      scenarioCfg.router![1],
+                      84,
+                      92,
+                      true,
+                      "s1-rtr-l",
+                      1220,
+                    )}
+                    {renderRadialCable(
+                      scenarioCfg.switch2![0],
+                      scenarioCfg.switch2![1],
+                      scenarioCfg.router![0],
+                      scenarioCfg.router![1],
+                      84,
+                      92,
+                      true,
+                      "s1-rtr-r",
+                      1270,
+                    )}
+                  </>
+                )}
+
+                {routeScenario === 2 && (
+                  <>
+                    {S2_NODES.map((n, idx) => {
+                      const fallDelay = idx < 5 ? 70 + idx * 70 : 440;
+                      return renderLandingRing(
+                        n.sx,
+                        n.sy,
+                        fallDelay + 320,
+                        false,
+                        idx === 5 ? "#7c3aed" : "#94a3b8",
+                        `s2-ring-${n.id}`,
+                      );
+                    })}
+                    {renderLandingRing(
+                      scenarioCfg.switch1[0],
+                      scenarioCfg.switch1[1],
+                      940,
+                      true,
+                      "#3b82f6",
+                      "s2-ring-sw1",
+                    )}
+                    {renderLandingRing(0, -105, 1100, true, "#2563eb", "s2-ring-gw")}
+                    {renderLandingRing(400, 125, 1220, true, "#d97706", "s2-ring-rp")}
+                    {renderLandingRing(760, 125, 1340, true, "#d97706", "s2-ring-rq")}
+                    {renderLandingRing(1090, 125, 1460, true, "#7c3aed", "s2-ring-aws")}
+                    {/* Left LAN 1 Cables */}
+                    {S2_NODES.slice(0, 5).map((n, idx) =>
+                      renderRadialCable(
+                        scenarioCfg.switch1[0],
+                        scenarioCfg.switch1[1],
+                        n.sx,
+                        n.sy,
+                        72,
+                        84,
+                        true,
+                        `s2-lwire-${n.id}`,
+                        920 + idx * 38,
+                      ),
+                    )}
+                    {/* Switch 1 <-> Gateway Router */}
+                    {renderRadialCable(
+                      scenarioCfg.switch1[0],
+                      scenarioCfg.switch1[1],
+                      scenarioCfg.router![0],
+                      scenarioCfg.router![1],
+                      84,
+                      92,
+                      true,
+                      "s2-rtr-l",
+                      1100,
+                    )}
+                    {/* Gateway Router (1.2.3.4) -> Router-P -> Router-Q -> AWS-Router -> EC2 */}
+                    {renderRadialCable(0, -105, 400, 125, 92, 92, true, "s2-wan-0", 1180)}
+                    {renderRadialCable(400, 125, 760, 125, 92, 92, true, "s2-wan-1", 1260)}
+                    {renderRadialCable(760, 125, 1090, 125, 92, 92, true, "s2-wan-2", 1340)}
+                    {renderRadialCable(1090, 125, 1090, 390, 74, 86, true, "s2-wan-3", 1420)}
+                  </>
+                )}
+
+                {/* ---------------------------------------------------------------
+                    LAYER 2: LIVE ANIMATED PACKET TRACE (BELOW HARDWARE COMPONENTS)
+                   --------------------------------------------------------------- */}
+                {traceVisible && activeTrace && srcNode && dstNode && (
+                  <g
+                    key={`trace-anim-${routeScenario}-${srcNode.id}-${dstNode.id}-${traceSeq}`}
+                    pointerEvents="none"
+                  >
+                    {/* 1. Pulsing Launch & Arrival Radar Rings on Floor */}
+                    <g transform={`translate(${srcNode.sx}, ${srcNode.sy + 8})`}>
+                      <ellipse
+                        cx={0}
+                        cy={0}
+                        rx={116}
+                        ry={56}
+                        fill="none"
+                        stroke="#ef4444"
+                        strokeWidth={2.8}
+                        className="route-endpoint-pulse"
+                      />
+                    </g>
+                    <g transform={`translate(${dstNode.sx}, ${dstNode.sy + 8})`}>
+                      <ellipse
+                        cx={0}
+                        cy={0}
+                        rx={116}
+                        ry={56}
+                        fill="none"
+                        stroke={activeTrace.accent}
+                        strokeWidth={2.8}
+                        className="route-endpoint-pulse is-delayed"
+                      />
+                    </g>
+
+                    {/* 2. Soft Breathing Aura & One-Shot Sweep Active Core */}
+                    <path
+                      d={activeTrace.outPath}
+                      fill="none"
+                      stroke={activeTrace.accent}
+                      strokeWidth={15}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="route-active-aura"
+                    />
+                    <path
+                      d={activeTrace.outPath}
+                      pathLength={1000}
+                      fill="none"
+                      stroke={activeTrace.accent}
+                      strokeWidth={4.8}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="route-active-draw"
+                    />
+
+                    {/* 3. Continuous Marching Energy Stream along Active Path */}
+                    <path
+                      d={activeTrace.outPath}
+                      fill="none"
+                      stroke="#ffffff"
+                      strokeOpacity={0.88}
+                      strokeWidth={2.2}
+                      strokeDasharray="9 15"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="route-energy-flow"
+                    />
+
+                    {/* 4. Mid-Segment Directional Chevrons Showing Source -> Dest Direction */}
+                    {activeTrace.points.slice(0, -1).map((pt, idx) => {
+                      const nxt = activeTrace.points[idx + 1]!;
+                      const mx = (pt[0] + nxt[0]) / 2;
+                      const my = (pt[1] + nxt[1]) / 2;
+                      const deg =
+                        (Math.atan2(nxt[1] - pt[1], nxt[0] - pt[0]) * 180) /
+                        Math.PI;
+                      return (
+                        <g
+                          key={`dir-arrow-${idx}`}
+                          transform={`translate(${mx}, ${my}) rotate(${deg})`}
+                        >
+                          <path
+                            d="M -6 -6 L 8 0 L -6 6 L -3 0 Z"
+                            fill="#ffffff"
+                            stroke={activeTrace.accent}
+                            strokeWidth={1.8}
+                            strokeLinejoin="round"
+                          />
+                        </g>
+                      );
+                    })}
+
+                    {/* 5. Outbound Request Comet (Lead Orb + 2 Trailing Glow Dots) */}
+                    <g>
+                      <circle r={16} fill={activeTrace.accent} fillOpacity={0.3} />
+                      <circle
+                        r={8.4}
+                        fill={activeTrace.accent}
+                        stroke="#ffffff"
+                        strokeWidth={2.3}
+                      />
+                      <circle cx={-2} cy={-2} r={2.2} fill="#ffffff" opacity={0.85} />
+                      <animateMotion
+                        dur={activeTrace.dur}
+                        repeatCount="indefinite"
+                        path={activeTrace.outPath}
+                      />
+                    </g>
+                    <g opacity={0.72}>
+                      <circle
+                        r={5}
+                        fill={activeTrace.accent}
+                        stroke="#ffffff"
+                        strokeWidth={1.4}
+                      />
+                      <animateMotion
+                        dur={activeTrace.dur}
+                        begin="0.09s"
+                        repeatCount="indefinite"
+                        path={activeTrace.outPath}
+                      />
+                    </g>
+                    <g opacity={0.42}>
+                      <circle r={3.4} fill={activeTrace.accent} />
+                      <animateMotion
+                        dur={activeTrace.dur}
+                        begin="0.18s"
+                        repeatCount="indefinite"
+                        path={activeTrace.outPath}
+                      />
+                    </g>
+
+                    {/* 6. Return ACK Comet (Emerald Lead Orb + Trail Dot) */}
+                    <g>
+                      <circle r={13} fill="#10b981" fillOpacity={0.28} />
+                      <circle
+                        r={6.8}
+                        fill="#10b981"
+                        stroke="#ffffff"
+                        strokeWidth={2}
+                      />
+                      <animateMotion
+                        dur={activeTrace.dur}
+                        begin={`-${parseFloat(activeTrace.dur) / 2}s`}
+                        repeatCount="indefinite"
+                        path={activeTrace.backPath}
+                      />
+                    </g>
+                    <g opacity={0.55}>
+                      <circle r={3.6} fill="#10b981" />
+                      <animateMotion
+                        dur={activeTrace.dur}
+                        begin={`-${parseFloat(activeTrace.dur) / 2 - 0.09}s`}
+                        repeatCount="indefinite"
+                        path={activeTrace.backPath}
+                      />
+                    </g>
+                  </g>
+                )}
+
+                {/* ---------------------------------------------------------------
+                    LAYER 3: HARDWARE COMPONENTS & LABELS (ABOVE CABLES & TRACE)
+                   --------------------------------------------------------------- */}
+                {routeScenario === 0 && (
+                  <>
+                    <g
+                      className="route-switch-fall"
+                      style={{ animationDelay: "720ms" }}
+                    >
+                      <RealSwitchStation
+                        sx={scenarioCfg.switch1[0]}
+                        sy={scenarioCfg.switch1[1]}
+                        title="Switch"
+                        ipLabel="/24 LAN"
+                        highlightTone={
+                          traceVisible && activeTrace?.kind === "same"
+                            ? "emerald"
+                            : null
+                        }
+                        roleBadge={
+                          traceVisible && activeTrace?.kind === "same"
+                            ? "ARP → MAC"
+                            : undefined
+                        }
+                      />
+                    </g>
+                    {S0_NODES.map((n, idx) =>
+                      renderScenarioNode(n, 70 + idx * 85),
+                    )}
+                  </>
+                )}
+
+                {routeScenario === 1 && (
+                  <>
+                    <g
+                      className="route-switch-fall"
+                      style={{ animationDelay: "580ms" }}
+                    >
+                      <RealSwitchStation
+                        sx={scenarioCfg.switch1[0]}
+                        sy={scenarioCfg.switch1[1]}
+                        title="Switch"
+                        ipLabel=".142.0/24"
+                        highlightTone={
+                          traceVisible && activeTrace && srcNode?.switchId === "sw1"
+                            ? activeTrace.tone
+                            : null
+                        }
+                      />
+                    </g>
+                    <g
+                      className="route-switch-fall"
+                      style={{ animationDelay: "660ms" }}
+                    >
+                      <RealSwitchStation
+                        sx={scenarioCfg.switch2![0]}
+                        sy={scenarioCfg.switch2![1]}
+                        title="Switch"
+                        ipLabel="10.1.0/24"
+                        highlightTone={
+                          traceVisible && activeTrace && dstNode?.switchId === "sw2"
+                            ? activeTrace.tone
+                            : null
+                        }
+                      />
+                    </g>
+
+                    {/* Central Shared Gateway Router + Dual Interface Pills */}
+                    <g
+                      className="route-switch-fall"
+                      style={{ animationDelay: "820ms" }}
+                    >
+                      <RealRouterStation
+                        sx={scenarioCfg.router![0]}
+                        sy={scenarioCfg.router![1]}
+                        title="Default Gateway"
+                        ipLabel="Dual-LAN Router"
+                        badge="LAN"
+                        highlightTone={
+                          traceVisible && activeTrace?.usesRouter
+                            ? "blue"
+                            : null
+                        }
+                        roleBadge={
+                          traceVisible && activeTrace?.usesRouter
+                            ? "GATEWAY"
+                            : undefined
+                        }
+                      />
+                    </g>
+                    <g
+                      className="route-node-fall"
+                      style={{ animationDelay: "1000ms" }}
+                    >
+                      <IpCidrPill
+                        sx={-215}
+                        sy={-105}
+                        ip="192.168.142.1 "
+                        cidr="/24"
+                      />
+                      <IpCidrPill
+                        sx={205}
+                        sy={-105}
+                        ip="10.1.0.1"
+                        cidr="/24"
+                      />
+                    </g>
+
+                    {S1_NODES.map((n, idx) => {
+                      const pair = idx % 5;
+                      const fallDelay = (idx < 5 ? 70 : 110) + pair * 75;
+                      return renderScenarioNode(n, fallDelay);
+                    })}
+
+                    {/* Step-1 Style Surface Q&A Card Below Both Networks */}
+                    <g transform="translate(-1090, 632)" pointerEvents="none">
+                      <g
+                        className="animate-card-slide"
+                        style={{ animationDelay: "320ms" }}
+                      >
+                        <rect
+                          x={6}
+                          y={7}
+                          width={1780}
+                          height={162}
+                          rx={14}
+                          fill="#1e1b18"
+                          opacity={0.15}
+                        />
+                        <rect
+                          x={0}
+                          y={0}
+                          width={1780}
+                          height={162}
+                          rx={14}
+                          fill="#f6ebd1"
+                          stroke="#1e1b18"
+                          strokeWidth={2.8}
+                        />
+                        <rect
+                          x={20}
+                          y={16}
+                          width={1740}
+                          height={44}
+                          rx={8}
+                          fill="#e2d8f3"
+                          stroke="#1e1b18"
+                          strokeWidth={1.8}
+                        />
+                        <text
+                          x={38}
+                          y={45}
+                          fill="#1e1b18"
+                          fontSize={22}
+                          fontWeight={800}
+                          fontFamily="'Space Grotesk', sans-serif"
+                        >
+                          Q. Can a router have multiple IP addresses?
+                        </text>
+                        <text
+                          x={32}
+                          y={98}
+                          fill="#1e1b18"
+                          fontSize={20}
+                          fontWeight={600}
+                          fontFamily="'Space Grotesk', sans-serif"
+                        >
+                          <tspan fontWeight={800}>Answer:</tspan>{" "}
+                          <tspan fontWeight={800} fill="#047857">
+                            Yes.
+                          </tspan>
+                          {" A router can have "}
+                          <tspan fontWeight={800} fill="#1d4ed8">
+                            multiple network interfaces
+                          </tspan>
+                          {", and each interface can have its own "}
+                          <tspan fontWeight={800} fill="#b91c1c">
+                            IP address
+                          </tspan>
+                          {"."}
+                        </text>
+                        <text
+                          x={32}
+                          y={134}
+                          fill="#1e1b18"
+                          fontSize={20}
+                          fontWeight={600}
+                          fontFamily="'Space Grotesk', sans-serif"
+                        >
+                          {"This allows the router to connect "}
+                          <tspan fontWeight={800} fill="#b91c1c">
+                            different networks
+                          </tspan>
+                          {" and "}
+                          <tspan fontWeight={800} fill="#047857">
+                            forward packets
+                          </tspan>
+                          {" between them."}
+                        </text>
+                      </g>
+                    </g>
+                  </>
+                )}
+
+                {routeScenario === 2 && (
+                  <>
+                    <g
+                      className="route-switch-fall"
+                      style={{ animationDelay: "560ms" }}
+                    >
+                      <RealSwitchStation
+                        sx={scenarioCfg.switch1[0]}
+                        sy={scenarioCfg.switch1[1]}
+                        title="Switch"
+                        ipLabel=".142.0/24"
+                        highlightTone={
+                          traceVisible && activeTrace ? activeTrace.tone : null
+                        }
+                      />
+                    </g>
+                    <g
+                      className="route-switch-fall"
+                      style={{ animationDelay: "720ms" }}
+                    >
+                      <RealRouterStation
+                        sx={scenarioCfg.router![0]}
+                        sy={scenarioCfg.router![1]}
+                        title="Default Gateway"
+                        ipLabel="1.2.3.4 Public"
+                        badge="NAT"
+                        highlightTone={
+                          traceVisible && activeTrace?.usesInternet
+                            ? "violet"
+                            : null
+                        }
+                        roleBadge={
+                          traceVisible && activeTrace?.usesInternet
+                            ? "PUBLIC 1.2.3.4"
+                            : undefined
+                        }
+                      />
+                    </g>
+                    <g
+                      className="route-node-fall"
+                      style={{ animationDelay: "920ms" }}
+                    >
+                      <IpCidrPill
+                        sx={-215}
+                        sy={-105}
+                        ip="192.168.142.1 "
+                        cidr="/24"
+                      />
+                    </g>
+                    <g
+                      className="route-switch-fall"
+                      style={{ animationDelay: "840ms" }}
+                    >
+                      <RealRouterStation
+                        sx={400}
+                        sy={125}
+                        title="Router - P"
+                        ipLabel="2.3.4.5"
+                        badge="ISP"
+                        showWifi={false}
+                        highlightTone={
+                          traceVisible && activeTrace?.usesInternet
+                            ? "violet"
+                            : null
+                        }
+                        roleBadge="Next Hop"
+                      />
+                    </g>
+                    <g
+                      className="route-switch-fall"
+                      style={{ animationDelay: "960ms" }}
+                    >
+                      <RealRouterStation
+                        sx={760}
+                        sy={125}
+                        title="Router - Q"
+                        ipLabel="6.7.8.9"
+                        badge="ISP"
+                        showWifi={false}
+                        highlightTone={
+                          traceVisible && activeTrace?.usesInternet
+                            ? "violet"
+                            : null
+                        }
+                        roleBadge="Next Hop"
+                      />
+                    </g>
+                    <g
+                      className="route-switch-fall"
+                      style={{ animationDelay: "1080ms" }}
+                    >
+                      <RealRouterStation
+                        sx={1090}
+                        sy={125}
+                        title="AWS - Router"
+                        ipLabel="3.4.5.0"
+                        badge="AWS"
+                        showWifi={false}
+                        highlightTone={
+                          traceVisible && activeTrace?.usesInternet
+                            ? "violet"
+                            : null
+                        }
+                        roleBadge="Last Hop"
+                      />
+                    </g>
+                    {S2_NODES.map((n, idx) =>
+                      renderScenarioNode(n, idx < 5 ? 70 + idx * 70 : 440),
+                    )}
+                  </>
+                )}
+              </g>
+            );
+          })()}
+
+          {/* =================================================================
+              STAGE 2 (STEP 3): BITWISE AND (&) SUBNETTING OF SELECTED SRC & DST
+             ================================================================= */}
+          {stage === 2 && (() => {
+            const netBraceStart = AND_START_X + 4;
+            const netBraceEnd = Math.min(974, Math.max(netBraceStart + 18, andBoundaryX - 5));
+            const hostBraceStart = Math.max(AND_START_X + 6, andBoundaryX + 5);
+            const hostBraceEnd = AND_START_X + 3 * AND_PANEL_STEP + AND_PANEL_W - 4;
+            const showNetBrace = andPrefix > 0 && netBraceEnd - netBraceStart > 28;
+            const showHostBrace = andPrefix < 32 && hostBraceEnd - hostBraceStart > 28;
+
+            const renderAndRow = (
+              rowY: number,
+              delayMs: number,
+              labelTitle: string,
+              labelSub: string,
+              labelBg: string,
+              labelStroke: string,
+              values: [number, number, number, number],
+              rowMode: "mask" | "ip" | "result",
+            ) => (
+              <g transform={`translate(0, ${rowY})`}>
+                <g
+                  className="animate-pill-pop"
+                  style={{ animationDelay: `${delayMs}ms` }}
+                >
+                  {/* Left Row Label Card */}
+                  <rect
+                    x={2.5}
+                    y={3}
+                    width={160}
+                    height={66}
+                    rx={8}
+                    fill="#1e1b18"
+                    opacity={0.13}
+                  />
+                  <rect
+                    x={0}
+                    y={0}
+                    width={160}
+                    height={66}
+                    rx={8}
+                    fill={labelBg}
+                    stroke={labelStroke}
+                    strokeWidth={1.6}
+                  />
+                  <text
+                    x={80}
+                    y={27}
+                    textAnchor="middle"
+                    fill="#111111"
+                    fontSize={13}
+                    fontWeight={800}
+                    fontFamily="'Space Grotesk', sans-serif"
+                  >
+                    {labelTitle}
+                  </text>
+                  <text
+                    x={80}
+                    y={46}
+                    textAnchor="middle"
+                    fill="#3f3f46"
+                    fontSize={11.5}
+                    fontWeight={700}
+                    fontFamily="'DM Mono', monospace"
+                  >
+                    {labelSub}
+                  </text>
+
+                  {/* 4 Octet Panels */}
+                  {[0, 1, 2, 3].map((octIdx) => {
+                    const px = AND_START_X + octIdx * AND_PANEL_STEP;
+                    const val = values[octIdx]!;
+                    const octStartBit = octIdx * 8;
+                    const octEndBit = octStartBit + 8;
+                    const hasNetBits = andPrefix > octStartBit;
+                    const hasHostBits = andPrefix < octEndBit;
+                    const isPureHostOctet = !hasNetBits;
+                    const isSplitOctet = hasNetBits && hasHostBits;
+                    const panelFill = isPureHostOctet ? "#f2f8ea" : "#f6ebd1";
+                    const panelStroke = isSplitOctet
+                      ? "#1d4ed8"
+                      : isPureHostOctet
+                        ? "#15803d"
+                        : "#1e1b18";
+
+                    return (
+                      <g key={`${rowMode}-oct-${octIdx}`} transform={`translate(${px}, 0)`}>
+                        <rect
+                          x={2}
+                          y={3}
+                          width={AND_PANEL_W}
+                          height={66}
+                          rx={8}
+                          fill="#1e1b18"
+                          opacity={0.12}
+                        />
+                        <rect
+                          x={0}
+                          y={0}
+                          width={AND_PANEL_W}
+                          height={66}
+                          rx={8}
+                          fill={panelFill}
+                          stroke={panelStroke}
+                          strokeWidth={isSplitOctet ? 1.8 : 1.4}
+                        />
+                        <text
+                          x={AND_PANEL_W / 2}
+                          y={13}
+                          textAnchor="middle"
+                          fill="#1e1b18"
+                          fontSize={10.2}
+                          fontWeight={800}
+                          fontFamily="'Space Grotesk', sans-serif"
+                        >
+                          {`Octet ${octIdx + 1}`}
+                        </text>
+
+                        {BIT_WEIGHTS.map((_, bIdx) => {
+                          const globalBit = octIdx * 8 + bIdx;
+                          const isNetPos = globalBit < andPrefix;
+                          const bitVal = (val >> (7 - bIdx)) & 1;
+                          const bx = 13 + bIdx * 21;
+                          const isNetOne = isNetPos && bitVal === 1;
+                          const isNetZero = isNetPos && bitVal === 0;
+                          const tileFill = isNetOne
+                            ? "#3b82f6"
+                            : isNetZero
+                              ? "#f38b86"
+                              : "#bbf7d0";
+                          const tileStroke = isNetOne
+                            ? "#1e3a8a"
+                            : isNetZero
+                              ? "#991b1b"
+                              : "#15803d";
+                          const tileText = isNetOne
+                            ? "#ffffff"
+                            : isNetZero
+                              ? "#111111"
+                              : "#14532d";
+
+                          return (
+                            <g key={`${rowMode}-bit-${globalBit}`} transform={`translate(${bx}, 19)`}>
+                              <rect
+                                x={0}
+                                y={0}
+                                width={19}
+                                height={25}
+                                rx={4}
+                                fill={tileFill}
+                                stroke={tileStroke}
+                                strokeWidth={1.1}
+                              />
+                              <text
+                                x={9.5}
+                                y={16.5}
+                                textAnchor="middle"
+                                fill={tileText}
+                                fontSize={11}
+                                fontWeight={800}
+                                fontFamily="'DM Mono', monospace"
+                              >
+                                {bitVal}
+                              </text>
+                            </g>
+                          );
+                        })}
+
+                        <text
+                          x={AND_PANEL_W / 2}
+                          y={58}
+                          textAnchor="middle"
+                          fill="#111111"
+                          fontSize={10.8}
+                          fontWeight={800}
+                          fontFamily="'DM Mono', monospace"
+                        >
+                          {`(${val})`}
+                        </text>
+                      </g>
+                    );
+                  })}
+                </g>
+              </g>
+            );
+
+            return (
+              <g key={`stage-2-and-${andTarget}-${andPrefix}-${andSrcNode.id}-${andDstNode.id}`}>
+                {/* Row 1: Subnet Mask */}
+                {renderAndRow(
+                  22,
+                  0,
+                  "Subnet Mask",
+                  `(/${andPrefix})`,
+                  "#e3effd",
+                  "#1d4ed8",
+                  andMaskInfo.maskOctets,
+                  "mask",
+                )}
+
+                {/* Row 2: Selected Source or Destination IP */}
+                {renderAndRow(
+                  98,
+                  70,
+                  andTarget === "src" ? "Source IP" : "Dest IP",
+                  `(${inspectedNode.ip})`,
+                  andTarget === "src" ? "#fde2df" : "#d1fae5",
+                  andTarget === "src" ? "#b91c1c" : "#047857",
+                  inspectedAnd.ipOctets,
+                  "ip",
+                )}
+
+                {/* Operator Bar: Bitwise AND (&) matching Step 1 lavender */}
+                <g transform="translate(0, 174)">
+                  <g className="animate-pill-pop" style={{ animationDelay: "120ms" }}>
+                    <rect
+                      x={2}
+                      y={2.5}
+                      width={978}
+                      height={30}
+                      rx={7}
+                      fill="#1e1b18"
+                      opacity={0.12}
+                    />
                     <rect
                       x={0}
                       y={0}
-                      width={278}
-                      height={78}
-                      rx={8}
-                      fill="#f6ebd1"
-                      stroke={selectedVpcTier === idx ? "#2563eb" : "#1e1b18"}
-                      strokeWidth={selectedVpcTier === idx ? 2.4 : 1.6}
-                    />
-                    <rect
-                      x={10}
-                      y={8}
-                      width={258}
-                      height={22}
-                      rx={4.5}
-                      fill={item.bg}
+                      width={978}
+                      height={30}
+                      rx={7}
+                      fill="#e2d8f3"
                       stroke="#1e1b18"
-                      strokeWidth={0.9}
+                      strokeWidth={1.5}
                     />
                     <text
-                      x={139}
-                      y={23}
+                      x={489}
+                      y={19.5}
                       textAnchor="middle"
                       fill="#1e1b18"
-                      fontSize={9.8}
+                      fontSize={13.5}
                       fontWeight={800}
                       fontFamily="'Space Grotesk', sans-serif"
                     >
-                      {`${item.tier} · ${item.cidr}`}
+                      Bitwise AND  ( &amp; )
                     </text>
                     <text
-                      x={139}
-                      y={50}
-                      textAnchor="middle"
-                      fill="#1e1b18"
-                      fontSize={9.5}
+                      x={960}
+                      y={19}
+                      textAnchor="end"
+                      fill="#4c1d95"
+                      fontSize={10}
                       fontWeight={700}
+                      fontFamily="'DM Mono', monospace"
+                    >
+                      1 &amp; 1 = 1 · else 0
+                    </text>
+                  </g>
+                </g>
+
+                {/* Row 3: Bitwise AND Result (Network Portion) */}
+                {renderAndRow(
+                  214,
+                  160,
+                  "Result",
+                  "(Network Portion)",
+                  "#dff4d5",
+                  "#15803d",
+                  inspectedAnd.netOctets,
+                  "result",
+                )}
+
+                {/* Live Animated Vertical CIDR Split Line across all 3 rows */}
+                <g
+                  transform={`translate(${andBoundaryX.toFixed(1)}, 0)`}
+                  style={{ transition: "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)" }}
+                  pointerEvents="none"
+                >
+                  <line
+                    x1={0}
+                    y1={16}
+                    x2={0}
+                    y2={286}
+                    stroke="#dc2626"
+                    strokeWidth={2.2}
+                    strokeDasharray="6 4"
+                  />
+                  <rect
+                    x={-21}
+                    y={2}
+                    width={42}
+                    height={18}
+                    rx={5}
+                    fill="#fc7b77"
+                    stroke="#1e1b18"
+                    strokeWidth={1.3}
+                  />
+                  <text
+                    x={0}
+                    y={14.5}
+                    textAnchor="middle"
+                    fill="#111111"
+                    fontSize={10.5}
+                    fontWeight={800}
+                    fontFamily="'DM Mono', monospace"
+                  >
+                    {`/${andPrefix}`}
+                  </text>
+                </g>
+
+                {/* Row 4: Curly Braces + Network Portion & Host Portion Result Cards */}
+                <g pointerEvents="none">
+                  {showNetBrace && (
+                    <path
+                      d={buildCurlyBracePath(netBraceStart, netBraceEnd, 284, 301)}
+                      fill="none"
+                      stroke="#15803d"
+                      strokeWidth={2.2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  )}
+                  {showHostBrace && (
+                    <path
+                      d={buildCurlyBracePath(hostBraceStart, hostBraceEnd, 284, 301)}
+                      fill="none"
+                      stroke="#57534e"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  )}
+                </g>
+
+                {/* Network Portion Result Box */}
+                <g transform="translate(0, 306)">
+                  <g className="animate-pill-pop" style={{ animationDelay: "210ms" }}>
+                    <rect
+                      x={2.5}
+                      y={3}
+                      width={668}
+                      height={54}
+                      rx={8}
+                      fill="#1e1b18"
+                      opacity={0.13}
+                    />
+                    <rect
+                      x={0}
+                      y={0}
+                      width={668}
+                      height={54}
+                      rx={8}
+                      fill="#dff4d5"
+                      stroke="#15803d"
+                      strokeWidth={1.8}
+                    />
+                    <circle
+                      cx={32}
+                      cy={27}
+                      r={14}
+                      fill="#16a34a"
+                      stroke="#14532d"
+                      strokeWidth={1.3}
+                    />
+                    <path
+                      d="M 25.5 27.5 L 30 32 L 39 22.5"
+                      fill="none"
+                      stroke="#ffffff"
+                      strokeWidth={2.8}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <text
+                      x={354}
+                      y={23}
+                      textAnchor="middle"
+                      fill="#14532d"
+                      fontSize={12.4}
+                      fontWeight={800}
                       fontFamily="'Space Grotesk', sans-serif"
                     >
-                      {item.desc}
+                      {"Network Portion: "}
+                      <tspan fontFamily="'DM Mono', monospace" fill="#111111">
+                        {inspectedAnd.netBinDotted}
+                      </tspan>
                     </text>
                     <text
-                      x={139}
-                      y={67}
+                      x={354}
+                      y={43}
                       textAnchor="middle"
-                      fill="#059669"
-                      fontSize={8.5}
+                      fill="#111111"
+                      fontSize={14}
                       fontWeight={800}
                       fontFamily="'DM Mono', monospace"
                     >
-                      254 Usable Hosts (2^8 − 2)
+                      {`= ${inspectedAnd.netStr} (/${andPrefix})`}
                     </text>
                   </g>
-                ))}
-              </g>
-            </g>
-          )}
+                </g>
 
-          <Cursor at={[0, 0, 0]} phase={demo.phase} />
+                {/* Host Portion Box */}
+                <g transform="translate(682, 306)">
+                  <g className="animate-pill-pop" style={{ animationDelay: "240ms" }}>
+                    <rect
+                      x={2.5}
+                      y={3}
+                      width={296}
+                      height={54}
+                      rx={8}
+                      fill="#1e1b18"
+                      opacity={0.13}
+                    />
+                    <rect
+                      x={0}
+                      y={0}
+                      width={296}
+                      height={54}
+                      rx={8}
+                      fill="#f6ebd1"
+                      stroke="#1e1b18"
+                      strokeWidth={1.5}
+                    />
+                    <text
+                      x={148}
+                      y={16.5}
+                      textAnchor="middle"
+                      fill="#1e1b18"
+                      fontSize={10.5}
+                      fontWeight={800}
+                      fontFamily="'Space Grotesk', sans-serif"
+                    >
+                      Host Portion:
+                    </text>
+                    <text
+                      x={148}
+                      y={32}
+                      textAnchor="middle"
+                      fill="#111111"
+                      fontSize={9.4}
+                      fontWeight={700}
+                      fontFamily="'DM Mono', monospace"
+                    >
+                      {inspectedAnd.hostBinDotted}
+                    </text>
+                    <text
+                      x={148}
+                      y={47}
+                      textAnchor="middle"
+                      fill="#15803d"
+                      fontSize={12}
+                      fontWeight={800}
+                      fontFamily="'DM Mono', monospace"
+                    >
+                      {`= ${inspectedAnd.hostStr}`}
+                    </text>
+                  </g>
+                </g>
+
+                {/* Visual Separator between Bitwise AND Derivation & Routing Comparison Card */}
+                <g transform="translate(0, 374)" pointerEvents="none">
+                  <line
+                    x1={0}
+                    y1={4}
+                    x2={330}
+                    y2={4}
+                    stroke="#a8a093"
+                    strokeWidth={1.4}
+                    strokeDasharray="6 5"
+                  />
+                  <text
+                    x={489}
+                    y={8}
+                    textAnchor="middle"
+                    fill="#57534e"
+                    fontSize={9.5}
+                    fontWeight={800}
+                    letterSpacing="0.12em"
+                    fontFamily="'Space Grotesk', sans-serif"
+                  >
+                    NETWORK COMPARISON &amp; ROUTING THEORY
+                  </text>
+                  <line
+                    x1={648}
+                    y1={4}
+                    x2={978}
+                    y2={4}
+                    stroke="#a8a093"
+                    strokeWidth={1.4}
+                    strokeDasharray="6 5"
+                  />
+                </g>
+
+                {/* Separated Comparison + Theory Card with Changing Animated Border & Uiverse Wave Buttons */}
+                <foreignObject x={0} y={392} width={978} height={158}>
+                  <div className={`and-compare-shell is-${andRouteKind}`}>
+                    <div className="and-compare-inner">
+                      <div className="and-compare-top">
+                        <button
+                          type="button"
+                          className={`and-uiverse-btn is-src${andTarget === "src" ? " is-active" : ""}`}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={() => {
+                            setAndTarget("src");
+                            playSound("toggle");
+                          }}
+                        >
+                          {`SRC ${andSrcNode.ip} → ${srcAnd.netStr}/${andPrefix}`}
+                          <span></span>
+                          <span></span>
+                          <span></span>
+                          <span></span>
+                        </button>
+
+                        <div className={`and-match-orb is-${andRouteKind}`}>
+                          {isSameNetAnd ? "==" : "≠"}
+                        </div>
+
+                        <button
+                          type="button"
+                          className={`and-uiverse-btn is-dst is-${andRouteKind}${andTarget === "dst" ? " is-active" : ""}`}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={() => {
+                            setAndTarget("dst");
+                            playSound("toggle");
+                          }}
+                        >
+                          {`DST ${andDstNode.ip} → ${dstAnd.netStr}/${andPrefix}`}
+                          <span></span>
+                          <span></span>
+                          <span></span>
+                          <span></span>
+                        </button>
+
+                        <div className={`and-verdict-chip is-${andRouteKind}`}>
+                          {andRouteKind === "same"
+                            ? "✓ SAME NETWORK · Local (No Internet)"
+                            : andRouteKind === "diff-lan"
+                              ? "⇄ DIFF NETWORK · Common Default Gateway"
+                              : "🌐 INTERNET · Public IP Multi-Hop"}
+                        </div>
+                      </div>
+
+                      <div className="and-theory-box">
+                        {andRouteKind === "same" && (
+                          <>
+                            <div className="and-hop-strip">
+                              <span className="and-hop-chip is-src">{`Source (${andSrcNode.ip})`}</span>
+                              <span className="and-hop-arrow">→</span>
+                              <span className="and-hop-chip">Switch (ARP → MAC)</span>
+                              <span className="and-hop-arrow">→</span>
+                              <span className="and-hop-chip is-dst">{`Destination (${andDstNode.ip})`}</span>
+                              <span className="and-hop-chip">No Internet Needed ✓</span>
+                            </div>
+                            <p className="and-theory-text">
+                              <b>Same Network ({`${srcAnd.netStr}/${andPrefix} == ${dstAnd.netStr}/${andPrefix}`}):</b>{" "}
+                              Because both Network Portions match, Source and Destination sit inside the same local subnet — they <b>do not need the Internet</b> to communicate. Data goes directly through the local <b>Switch</b> using <b>ARP (MAC address)</b> resolution.
+                            </p>
+                          </>
+                        )}
+
+                        {andRouteKind === "diff-lan" && (
+                          <>
+                            <div className="and-hop-strip">
+                              <span className="and-hop-chip is-src">{`Source (${andSrcNode.ip})`}</span>
+                              <span className="and-hop-arrow">→</span>
+                              <span className="and-hop-chip">LAN 1 Switch</span>
+                              <span className="and-hop-arrow">→</span>
+                              <span className="and-hop-chip is-gw">Default Gateway (Router)</span>
+                              <span className="and-hop-arrow">→</span>
+                              <span className="and-hop-chip">LAN 2 Switch</span>
+                              <span className="and-hop-arrow">→</span>
+                              <span className="and-hop-chip is-dst">{`Destination (${andDstNode.ip})`}</span>
+                            </div>
+                            <p className="and-theory-text">
+                              <b>Different Networks with Common Default Gateway ({`${srcAnd.netStr}/${andPrefix} ≠ ${dstAnd.netStr}/${andPrefix}`}):</b>{" "}
+                              Since their Network IDs differ, data first travels from <b>Source → its Switch → the Common Default Gateway (Router)</b>, which switches between the two local networks and forwards the packet from the <b>Default Gateway → Destination Switch → Destination</b> (still without needing the Internet).
+                            </p>
+                          </>
+                        )}
+
+                        {andRouteKind === "internet" && (
+                          <>
+                            <div className="and-hop-strip">
+                              <span className="and-hop-chip is-src">{`Source (${andSrcNode.ip})`}</span>
+                              <span className="and-hop-arrow">→</span>
+                              <span className="and-hop-chip is-gw">Default Gateway (Public IP 1.2.3.4)</span>
+                              <span className="and-hop-arrow">→</span>
+                              <span className="and-hop-chip is-wan">R-P (2.3.4.5) → R-Q (6.7.8.9) → AWS-Router</span>
+                              <span className="and-hop-arrow">→</span>
+                              <span className="and-hop-chip is-dst">{`Destination (${andDstNode.ip})`}</span>
+                            </div>
+                            <p className="and-theory-text">
+                              <b>Destination on the Internet ({`${srcAnd.netStr}/${andPrefix} ≠ ${dstAnd.netStr}/${andPrefix}`}):</b>{" "}
+                              Data first transfers from <b>Source → Default Gateway</b>. Then the <b>Default Gateway uses its Public IP (1.2.3.4)</b> to communicate with other ISP routers across the Internet and reaches the remote <b>Destination using multiple hops</b>.
+                            </p>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </foreignObject>
+              </g>
+            );
+          })()}
         </g>
       </Plate>
+
+      {/* =================================================================
+          SCREEN-PINNED RIGHT RAIL FOR STAGE 0 (FINDING THE SUBNET MASK)
+         ================================================================= */}
+      {stage === 0 && (
+        <div className="cidr-screen-rail">
+          <div
+            key={`mask-info-${prefix}`}
+            className="stage-screen-card cidr-info-card"
+            role="region"
+            aria-label={`Subnet Mask for CIDR /${prefix}`}
+          >
+            <div className="cidr-info-card__mask">
+              <div className="cidr-info-card__mask-title">
+                <b>Subnet Mask · /{maskInfo.prefix}</b> → {maskInfo.maskStr}
+              </div>
+              <div className="cidr-info-card__mask-bin">
+                {maskInfo.maskBinDotted}
+              </div>
+            </div>
+
+            <div className="cidr-info-card__body">
+              <div className="cidr-bits-bar">
+                <div className="cidr-bits-bar__labels">
+                  <span className="is-net">{maskInfo.netBits} Net Bits (1s)</span>
+                  <span className="is-host">{maskInfo.hostBits} Host Bits (0s)</span>
+                </div>
+                <div className="cidr-bits-bar__track">
+                  <div
+                    className="cidr-bits-bar__net"
+                    style={{ width: `${(maskInfo.netBits / 32) * 100}%` }}
+                  />
+                  <div
+                    className="cidr-bits-bar__host"
+                    style={{ width: `${(maskInfo.hostBits / 32) * 100}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="cidr-info-card__stats">
+                <div className="cidr-info-card__stat">
+                  <svg
+                    className="cidr-info-card__icon"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
+                    <ellipse cx="12" cy="5.5" rx="7.5" ry="2.8" fill="#60a5fa" stroke="#1e3a8a" strokeWidth="1.3" />
+                    <path d="M4.5 5.5v4.5c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8V5.5" fill="#3b82f6" stroke="#1e3a8a" strokeWidth="1.3" />
+                    <path d="M4.5 10v4.5c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8V10" fill="#2563eb" stroke="#1e3a8a" strokeWidth="1.3" />
+                    <path d="M4.5 14.5v4c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8v-4" fill="#1d4ed8" stroke="#1e3a8a" strokeWidth="1.3" />
+                  </svg>
+                  <div className="cidr-info-card__stat-text">
+                    <div className="cidr-info-card__stat-label">
+                      Total IPs (2<sup>{maskInfo.hostBits}</sup>):
+                    </div>
+                    <div className="cidr-info-card__stat-val">
+                      {maskInfo.totalStr}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="cidr-info-card__stat">
+                  <svg
+                    className="cidr-info-card__icon"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
+                    <circle cx="9" cy="8.5" r="3.4" fill="#3b82f6" stroke="#1e3a8a" strokeWidth="1.1" />
+                    <path d="M3 19c0-3.1 2.7-5 6-5s6 1.9 6 5" fill="#2563eb" stroke="#1e3a8a" strokeWidth="1.1" strokeLinejoin="round" />
+                    <circle cx="16.2" cy="9" r="2.8" fill="#f59e0b" stroke="#92400e" strokeWidth="1.1" />
+                    <path d="M13 19c.2-2.6 2.2-4.2 4.6-4.2 2 0 3.7 1.3 3.9 4.2" fill="#d97706" stroke="#92400e" strokeWidth="1.1" strokeLinejoin="round" />
+                  </svg>
+                  <div className="cidr-info-card__stat-text">
+                    <div className="cidr-info-card__stat-label">
+                      Usable Host Capacity:
+                    </div>
+                    <div className="cidr-info-card__stat-val">
+                      {maskInfo.formulaStr}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="cidr-info-card__range">
+                <div className="cidr-info-card__range-title">
+                  Mask Decision Rule:
+                </div>
+                <div className="cidr-info-card__range-val">
+                  Same Net → ARP (MAC) · Diff → Gateway
+                </div>
+                <div className="cidr-info-card__range-sub">
+                  {maskInfo.note}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div
+            className="stage-screen-card cidr-screen-card"
+            role="region"
+            aria-label="Subnet Mask CIDR slider and presets"
+          >
+            <div className="cidr-screen-card__banner">SUBNET MASK /0 – /32</div>
+            <div className="cidr-slider-row">
+              <input
+                type="range"
+                min={0}
+                max={32}
+                step={1}
+                value={prefix}
+                aria-label="CIDR prefix length from /0 to /32"
+                className="cidr-slider"
+                onChange={(e) => handleSelectPrefix(Number(e.target.value))}
+              />
+              <span className="cidr-slider-val">{`/${prefix}`}</span>
+            </div>
+            <div
+              className="cidr-preset-grid"
+              role="group"
+              aria-label="Common Subnet Mask presets"
+            >
+              {SUBNET_MASK_PRESETS.map((p) => {
+                const isActive = prefix === p;
+                return (
+                  <button
+                    key={`mask-preset-${p}`}
+                    type="button"
+                    className={`cidr-screen-card__btn cidr-preset-btn${isActive ? " is-active" : ""}`}
+                    aria-pressed={isActive}
+                    onClick={() => handleSelectPrefix(p)}
+                  >
+                    {`/${p}`}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================
+          TOP-RIGHT BRANCHED "ROUTE SCENARIOS" TREE + BOTTOM-RIGHT PICKER CARD
+         ================================================================= */}
+      {stage === 1 && (
+        <>
+          {/* Top-Right Branched Scenario Tree (matches mockups!) */}
+          <div
+            className="stage-screen-card route-tree-card"
+            role="region"
+            aria-label="Route scenario view selector"
+          >
+            <div className="route-tree-head">ROUTE SCENARIOS</div>
+            <div className="route-tree-body">
+              <svg
+                className="route-tree-svg"
+                viewBox="0 0 22 100"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M 4 0 L 4 84 Q 4 86 7 86 L 20 86 M 4 14 Q 4 16 7 16 L 20 16 M 4 49 Q 4 51 7 51 L 20 51"
+                  fill="none"
+                  stroke="#1e1b18"
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path d="M 15 12 L 21 16 L 15 20 Z" fill="#1e1b18" />
+                <path d="M 15 47 L 21 51 L 15 55 Z" fill="#1e1b18" />
+                <path d="M 15 82 L 21 86 L 15 90 Z" fill="#1e1b18" />
+              </svg>
+              <div className="route-tree-list">
+                {([0, 1, 2] as const).map((id) => {
+                  const active = routeScenario === id;
+                  return (
+                    <button
+                      key={`tree-sc-${id}`}
+                      type="button"
+                      className={`route-tree-btn${active ? " is-active" : ""}`}
+                      onClick={() => handleSelectScenario(id)}
+                    >
+                      {SCENARIO_CONFIG[id].treeLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom-Right Dynamic Source / Destination Dropdowns */}
+          <div className="route-picker-rail">
+            {traceVisible && activeTrace && srcNode && dstNode && (
+              <div
+                key={`pill-${routeScenario}-${srcNode.id}-${dstNode.id}-${traceSeq}-${sceneSeq}`}
+                className={`stage-screen-card route-trace-pill route-trace-pill-anim is-${activeTrace.kind}`}
+              >
+                {activeTrace.badgeText}
+              </div>
+            )}
+
+            <div
+              className="stage-screen-card route-picker-card"
+              role="region"
+              aria-label="Select Source and Destination hosts"
+            >
+              <label className="route-select-row is-src">
+                <span className="route-select-tag">Source</span>
+                <select
+                  aria-label="Select Source device"
+                  className="route-select-input"
+                  value={srcId}
+                  onChange={(e) => handleSourceChange(e.target.value)}
+                >
+                  <option value="" disabled>
+                    Select source...
+                  </option>
+                  {groupedNodes.map((grp) => (
+                    <optgroup key={`src-grp-${grp.label}`} label={grp.label}>
+                      {grp.items.map((item) => (
+                        <option key={`src-${item.id}`} value={item.id}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                <span className="route-select-chevron" aria-hidden="true">
+                  v
+                </span>
+              </label>
+
+              <label className="route-select-row is-dst">
+                <span className="route-select-tag">Destination</span>
+                <select
+                  aria-label="Select Destination device"
+                  className="route-select-input"
+                  value={dstId}
+                  onChange={(e) => handleDestChange(e.target.value)}
+                >
+                  <option value="" disabled>
+                    Select destination...
+                  </option>
+                  {groupedNodes.map((grp) => (
+                    <optgroup key={`dst-grp-${grp.label}`} label={grp.label}>
+                      {grp.items.map((item) => (
+                        <option
+                          key={`dst-${item.id}`}
+                          value={item.id}
+                          disabled={Boolean(srcId) && item.id === srcId}
+                        >
+                          {item.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                <span className="route-select-chevron" aria-hidden="true">
+                  v
+                </span>
+              </label>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* =================================================================
+          SCREEN-PINNED RIGHT RAIL FOR STAGE 2 (BITWISE AND SUBNETTING CHECK)
+         ================================================================= */}
+      {stage === 2 && (
+        <div className="cidr-screen-rail">
+          <div
+            className="stage-screen-card cidr-screen-card"
+            role="region"
+            aria-label="Inspect Source or Destination Bitwise AND"
+          >
+            <div className="and-toggle-grid">
+              <button
+                type="button"
+                className={`and-toggle-btn is-src${andTarget === "src" ? " is-active" : ""}`}
+                onClick={() => {
+                  setAndTarget("src");
+                  playSound("toggle");
+                }}
+              >
+                Source IP
+              </button>
+              <button
+                type="button"
+                className={`and-toggle-btn is-dst${andTarget === "dst" ? " is-active" : ""}`}
+                onClick={() => {
+                  setAndTarget("dst");
+                  playSound("toggle");
+                }}
+              >
+                Dest IP
+              </button>
+            </div>
+
+            <div className="and-select-stack">
+              <label className="route-select-row is-src">
+                <span className="route-select-tag">Source</span>
+                <select
+                  aria-label="Step 3 Source IP"
+                  className="route-select-input"
+                  value={andSrcNode.id}
+                  onChange={(e) => {
+                    handleSourceChange(e.target.value);
+                    setAndTarget("src");
+                  }}
+                >
+                  {groupedNodes.map((grp) => (
+                    <optgroup key={`and-src-${grp.label}`} label={grp.label}>
+                      {grp.items.map((item) => (
+                        <option key={`and-src-opt-${item.id}`} value={item.id}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                <span className="route-select-chevron" aria-hidden="true">
+                  v
+                </span>
+              </label>
+
+              <label className="route-select-row is-dst">
+                <span className="route-select-tag">Dest</span>
+                <select
+                  aria-label="Step 3 Destination IP"
+                  className="route-select-input"
+                  value={andDstNode.id}
+                  onChange={(e) => {
+                    handleDestChange(e.target.value);
+                    setAndTarget("dst");
+                  }}
+                >
+                  {groupedNodes.map((grp) => (
+                    <optgroup key={`and-dst-${grp.label}`} label={grp.label}>
+                      {grp.items.map((item) => (
+                        <option
+                          key={`and-dst-opt-${item.id}`}
+                          value={item.id}
+                          disabled={item.id === andSrcNode.id}
+                        >
+                          {item.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                <span className="route-select-chevron" aria-hidden="true">
+                  v
+                </span>
+              </label>
+            </div>
+
+            <div className="and-mask-grid" role="group" aria-label="Mask presets">
+              {AND_MASK_PRESETS.map((p) => {
+                const active = andPrefix === p;
+                return (
+                  <button
+                    key={`and-mask-${p}`}
+                    type="button"
+                    className={`cidr-screen-card__btn cidr-preset-btn${active ? " is-active" : ""}`}
+                    aria-pressed={active}
+                    onClick={() => {
+                      setAndPrefix(p);
+                      playSound("toggle");
+                    }}
+                  >
+                    {`/${p}`}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
